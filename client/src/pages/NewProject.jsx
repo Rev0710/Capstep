@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { Field, Guide, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
 
@@ -65,7 +65,7 @@ export default function NewProject() {
           <Field label="Pre-oral date (optional)" type="date" value={f.preOralDate} onChange={set('preOralDate')} />
           <Problem>{error?.message}</Problem>
         </>}
-        <div className="row actions">{step > 0 && <button type="button" className="btn line" onClick={() => move(-1)}>Back</button>}<button className="btn" disabled={!ready || !!busy}>{now === 'details' ? (busy ? 'Preparing…' : 'Create my roadmap') : 'Continue'}</button></div>
+        <div className="row actions">{step > 0 && <button type="button" className="btn line" onClick={() => move(-1)}>Back</button>}<button className="btn" disabled={!ready || !!busy}>{now === 'details' ? (busy ? 'Preparing…' : 'Create my roadmap') : 'Continue'}</button>{step === 0 && <Link className="btn line" to="/join">Skip, I'm joining a team</Link>}</div>
       </form>
     </main>
   );

@@ -160,10 +160,13 @@ router.post('/delete', requireUser, byUser, async (req, res) => {
         await project.deleteOne();
         continue;
       }
-      project.owner = others.shift().user;
+      const next = others.shift();
+      project.owner = next.user;
+      project.ownerRole = next.role || '';
       project.joinCode = '';
     }
     project.members = others;
+    for (const t of project.tasks) if (String(t.assignee) === String(owner)) { t.assignee = undefined; t.dueDate = ''; }
     await project.save();
   }
   await Promise.all([AiUsage.deleteMany({ user: owner }), IssueReport.deleteMany({ owner }), ReportImage.deleteMany({ owner })]);

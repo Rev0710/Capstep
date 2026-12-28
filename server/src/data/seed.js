@@ -8,8 +8,54 @@ export async function seedTemplates({ reset = false } = {}) {
   if (reset) await Template.deleteMany({});
   const have = new Set((await Template.find().select('type')).map((t) => t.type));
   const missing = templates.filter((t) => !have.has(t.type));
-  if (missing.length) await Template.insertMany(missing);
+  // New roadmaps already include every update.
+  if (missing.length) await Template.insertMany(missing.map((t) => ({ ...t, upgrades: UPGRADES })));
+  await addCapstoneTasks();
   return missing.length;
+}
+
+/* ---------- One-time updates for roadmaps saved in the database ---------- */
+const CAPSTONE = 'capstone-tasks-2026-12';
+const UPGRADES = [CAPSTONE];
+const OLD_WEIGHTS = { plan: 15, design: 15, build: 40, secure: 10, test: 10, launch: 10 };
+
+// Puts each item of `fresh` that `saved` does not have right after the item before it.
+function mergeInOrder(saved, fresh, id) {
+  const has = new Set(saved.map(id));
+  fresh.forEach((item, i) => {
+    if (has.has(id(item))) return;
+    const before = fresh.slice(0, i).reverse().find((x) => saved.some((s) => id(s) === id(x)));
+    const at = before ? saved.findIndex((s) => id(s) === id(before)) + 1 : 0;
+    saved.splice(at, 0, item);
+    has.add(id(item));
+  });
+}
+
+// Web, mobile and desktop roadmaps get the tasks capstone panels usually ask for: related systems,
+// use case diagram and DFD, an early test version, the admin side and reports, ISO/IEC 25010,
+// and backups. It only adds. Anything an admin edited stays, and it runs once per roadmap,
+// so a task an admin later removes does not come back. Projects already started keep their copy.
+export async function addCapstoneTasks() {
+  for (const saved of await Template.find({ type: { $in: ['webapp', 'mobile', 'desktop'] }, upgrades: { $ne: CAPSTONE } })) {
+    const fresh = templates.find((t) => t.type === saved.type);
+    const phases = saved.toObject().phases;
+    for (const p of phases) {
+      const f = fresh.phases.find((x) => x.key === p.key);
+      if (f) mergeInOrder(p.tasks, f.tasks, (t) => t.key);
+    }
+    // New weights only if an admin never changed them.
+    if (phases.every((p) => OLD_WEIGHTS[p.key] === p.weight) && phases.length === 6) {
+      for (const p of phases) p.weight = fresh.phases.find((x) => x.key === p.key).weight;
+    }
+    const tools = saved.toObject().tools;
+    const old = tools.findIndex((t) => t.name === '.NET');
+    if (old >= 0) tools[old] = fresh.tools.find((t) => t.name.includes('(.NET)'));
+    mergeInOrder(tools, fresh.tools, (t) => t.name);
+    saved.phases = phases;
+    saved.tools = tools;
+    saved.upgrades.push(CAPSTONE);
+    await saved.save();
+  }
 }
 
 // Capstep used to start with a "Learn the fundamentals" phase. This takes it out of saved

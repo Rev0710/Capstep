@@ -39,14 +39,27 @@ const defend = [
   t('defense', 'Practice your defense', 'Demo the system three times. Prepare for the questions "why this tool?" and "what are its limits?".', 'Your list of questions and answers.'),
 ];
 
+/* ---------- What capstone panels usually ask for (web, mobile and desktop) ---------- */
+const related = t('related', 'Review related systems and studies', 'Find at least 3 systems like yours and 5 studies from the last 5 years. Compare their features with yours in a table, then write in one paragraph how your system is different.', 'Your comparison table and reference list.');
+const diagrams = t('diagrams', 'Draw the use case diagram and DFD', 'Use case diagram: each kind of user and what they can do. Context diagram and DFD (level 0 and 1): how data moves between users, processes and the database. Ask your adviser which diagrams your school requires.', 'Pictures of the diagrams.');
+const evaluation = t('evaluation', 'Evaluate with ISO/IEC 25010', 'Ask your adviser which criteria your school uses. Make a survey with a 1 to 5 scale for functional suitability, performance, usability, reliability and security. Ask real users and IT experts, then compute the weighted mean of each criterion and interpret it.', 'The survey and your results table with weighted means.');
+const maintain = (how) => t('maintain', 'Plan backups and maintenance', how, 'Your backup and maintenance plan, and proof of one restore.');
+const capstone = ({ design = [...designTasks, ...dataDesign] } = {}) => ({
+  plan: [planTasks[0], related, ...planTasks.slice(1)],
+  design: [design[0], diagrams, ...design.slice(1)],
+  test: [...testTasks, evaluation],
+});
+// More tasks in Test and fewer in Build, so the points match the work.
+const CAPSTONE_WEIGHTS = { plan: 15, design: 15, build: 35, secure: 10, test: 15, launch: 10 };
+
 const phase = (key, title, about, weight, tasks) => ({ key, title, about, weight, tasks });
-const make = ({ design = [...designTasks, ...dataDesign], build, secure = secureTasks, test = testTasks, launch }) => [
-  phase('plan', 'Plan', 'Know the problem, the users and the limits.', 15, planTasks),
-  phase('design', 'Design', 'Decide how it looks and how it is put together.', 15, design),
-  phase('build', 'Build', 'Make it work, one feature at a time.', 40, build),
-  phase('secure', 'Secure', 'Protect the system and the people who use it.', 10, secure),
-  phase('test', 'Test', 'Find the problems before the panel does.', 10, test),
-  phase('launch', 'Launch', 'Put it online, explain it and defend it.', 10, [...launch, ...defend]),
+const make = ({ plan = planTasks, design = [...designTasks, ...dataDesign], build, secure = secureTasks, test = testTasks, launch, weights = { plan: 15, design: 15, build: 40, secure: 10, test: 10, launch: 10 } }) => [
+  phase('plan', 'Plan', 'Know the problem, the users and the limits.', weights.plan, plan),
+  phase('design', 'Design', 'Decide how it looks and how it is put together.', weights.design, design),
+  phase('build', 'Build', 'Make it work, one feature at a time.', weights.build, build),
+  phase('secure', 'Secure', 'Protect the system and the people who use it.', weights.secure, secure),
+  phase('test', 'Test', 'Find the problems before the panel does.', weights.test, test),
+  phase('launch', 'Launch', 'Put it online, explain it and defend it.', weights.launch, [...launch, ...defend]),
 ];
 
 const editors = [
@@ -64,6 +77,10 @@ const mernServer = [
   tool('Server', 'Node.js', 'Runs JavaScript on the server.', 'https://nodejs.org/en/learn'),
   tool('Server', 'Express', 'Receives requests and sends answers, such as login and saving data.', 'https://expressjs.com'),
   tool('Database', 'MongoDB', 'Saves your data online, so it survives a broken laptop.', 'https://www.mongodb.com/docs/'),
+];
+const designTools = [
+  tool('Design', 'Figma', 'Draws your screens and links them, so your adviser can click through before you code.', 'https://help.figma.com'),
+  tool('Design', 'draw.io', 'Free tool for the ERD, use case diagram, DFD and architecture.', 'https://www.drawio.com/doc/'),
 ];
 const pwaTools = [
   tool('Install', 'Web app manifest', 'Gives your app a name and icon, and lets people install it from the browser.', 'https://web.dev/learn/pwa', 'installable'),
@@ -89,45 +106,67 @@ export const templates = [
   },
   {
     type: 'webapp', order: 2, title: 'Web application', about: 'Users log in and do work in the browser.', example: 'A clinic booking or inventory system.', installQuestion: true,
-    tools: [...webFirst, ...reactTools, ...mernServer, ...pwaTools, tool('Testing', 'Postman', 'Sends test requests to your server without a screen.', 'https://learning.postman.com'), ...editors, tool('Launch', 'Vercel', 'Hosts the React app.', 'https://vercel.com/docs'), tool('Launch', 'Render', 'Hosts the Node.js server.', 'https://render.com/docs')],
+    tools: [...webFirst, ...designTools, ...reactTools, ...mernServer, ...pwaTools, tool('Testing', 'Postman', 'Sends test requests to your server without a screen.', 'https://learning.postman.com'), tool('Testing', 'Vitest', 'Runs automatic tests, so a new feature does not quietly break an old one.', 'https://vitest.dev/guide/'), ...editors, tool('Launch', 'Vercel', 'Hosts the React app.', 'https://vercel.com/docs'), tool('Launch', 'Render', 'Hosts the Node.js server.', 'https://render.com/docs')],
     phases: make({
+      ...capstone(),
+      weights: CAPSTONE_WEIGHTS,
       build: [
         t('setup', 'Set up the project', 'Create the app with Vite and React in one folder, and the server in another. Make the first commit.', 'A link to the repository.'),
         t('server', 'Build the server and database', 'Create the first route, connect the database and save one record.', 'A Postman screenshot.'),
+        t('early', 'Put a first version online early', 'Deploy the app and server now, even with one screen. Fix hosting problems today, not the week before your defense. Deploy again after each feature.', 'The live link of your first version.'),
         t('login', 'Build sign up and login', 'Users can create an account, log in and log out. Study how sessions work.', 'Screenshots of each screen.'),
         t('core', 'Build the main feature', 'Pick the one feature that solves the problem. Finish it before you start another.', 'A screenshot or short video link.'),
         t('others', 'Build the other features', 'Go down your requirements list in order. Commit after each one.', 'Your list with finished features marked.'),
+        t('admin', 'Build the admin side and reports', 'Give the admin a page to manage users and records. Add reports that can be filtered by date and printed or saved as PDF or Excel. Panels almost always ask for these.', 'Screenshots of the admin page and one printed report.'),
         t('states', 'Handle empty, loading and error screens', 'Show a helpful message when there is no data, when it is loading and when something fails.', 'Screenshots of the three states.'),
       ],
-      launch: [t('deploy', 'Put it online', 'Deploy the server first, then the app. Set the environment variables on the host.', 'The live link.')],
+      launch: [
+        t('deploy', 'Put it online', 'Deploy the server first, then the app. Set the environment variables on the host.', 'The live link.'),
+        maintain('Turn on automatic database backups, for example in MongoDB Atlas, and restore one backup to check it works. Write who fixes bugs after the defense, and how updates are deployed.'),
+      ],
     }),
   },
   {
     type: 'mobile', order: 3, title: 'Mobile application', about: 'An app people install on Android or iOS.', example: 'A commuter guide or attendance app.', installQuestion: false,
-    tools: [tool('Learn first', 'JavaScript', 'The language of React Native. Choose Dart if you prefer Flutter.', 'https://developer.mozilla.org/en-US/docs/Learn_web_development'), tool('Interface', 'React Native with Expo', 'One codebase for Android and iOS.', 'https://docs.expo.dev'), tool('Another choice', 'Flutter', 'Also makes Android and iOS apps, using the Dart language.', 'https://docs.flutter.dev'), ...mernServer, ...editors, tool('Testing', 'Android Studio emulator', 'Tests your app without a real phone.', 'https://developer.android.com/studio')],
+    tools: [tool('Learn first', 'JavaScript', 'The language of React Native. Choose Dart if you prefer Flutter.', 'https://developer.mozilla.org/en-US/docs/Learn_web_development'), ...designTools, tool('Interface', 'React Native with Expo', 'One codebase for Android and iOS.', 'https://docs.expo.dev'), tool('Another choice', 'Flutter', 'Also makes Android and iOS apps, using the Dart language.', 'https://docs.flutter.dev'), ...mernServer, ...editors, tool('Testing', 'Android Studio emulator', 'Tests your app without a real phone.', 'https://developer.android.com/studio'), tool('Testing', 'Jest', 'Runs automatic tests for your app code. Expo sets it up for you.', 'https://docs.expo.dev/develop/unit-testing/'), tool('Launch', 'EAS Build', 'Makes the installable Android or iOS file without a Mac or Android Studio.', 'https://docs.expo.dev/build/introduction/')],
     phases: make({
+      ...capstone(),
+      weights: CAPSTONE_WEIGHTS,
       build: [
         t('setup', 'Set up the project', 'Create the app and run it on your own phone.', 'A photo or screenshot.'),
         t('nav', 'Build the screens and navigation', 'Build every main screen with sample data first.', 'Screenshots.'),
         t('server', 'Connect the server and database', 'Save and load real data. Show a message when there is no internet.', 'A screenshot with real data.'),
+        t('early', 'Share an early test build', 'Put the server online and send a test build to your adviser or client, for example with Expo Go or an APK. Fix setup problems now, not the week before your defense.', 'A photo of the test build on someone else’s phone.'),
         t('core', 'Build the main feature', 'Pick the one feature that solves the problem. Finish it before you start another.', 'A screenshot or short video link.'),
+        t('others', 'Build the other features', 'Go down your requirements list in order. Commit after each one.', 'Your list with finished features marked.'),
         t('device', 'Add phone features you need', 'Ask for camera, location or notifications only when the user needs them.', 'A screenshot of the permission message.'),
+        t('admin', 'Build the admin side and reports', 'Give the admin a place to manage users and records. It can be a small web page instead of the phone app. Add reports that can be filtered by date and printed or saved as PDF or Excel.', 'Screenshots of the admin side and one printed report.'),
       ],
-      launch: [t('release', 'Make a release version', 'Create an installable file and test it on a clean phone. Read the store rules if you will publish it.', 'A photo of the installed app.')],
+      launch: [
+        t('release', 'Make a release version', 'Create an installable file and test it on a clean phone. Read the store rules if you will publish it.', 'A photo of the installed app.'),
+        maintain('Turn on automatic backups of the online database and restore one to check it works. Write how users get app updates, who fixes bugs after the defense, and how long the server stays online.'),
+      ],
     }),
   },
   {
     type: 'desktop', order: 4, title: 'Desktop application', about: 'Software installed on Windows, macOS or Linux.', example: 'A point of sale or library system.', installQuestion: false,
-    tools: [tool('Learn first', 'C# or JavaScript', 'C# fits Windows apps. JavaScript fits Electron.', 'https://learn.microsoft.com/dotnet/csharp/'), tool('Interface', '.NET', 'A good choice when your users only have Windows.', 'https://learn.microsoft.com/dotnet/desktop/'), tool('Another choice', 'Electron', 'Makes desktop apps for Windows, macOS and Linux with web skills.', 'https://www.electronjs.org/docs/latest/'), tool('Database', 'SQLite', 'A small database that lives in one file on the computer.', 'https://www.sqlite.org/docs.html'), ...editors],
+    tools: [tool('Learn first', 'C# or JavaScript', 'C# fits Windows apps. JavaScript fits Electron.', 'https://learn.microsoft.com/dotnet/csharp/'), ...designTools, tool('Interface', 'WinForms or WPF (.NET)', 'For Windows-only users. WinForms is quicker to learn; WPF gives you more control over the look.', 'https://learn.microsoft.com/dotnet/desktop/'), tool('Another choice', 'Electron', 'Makes desktop apps for Windows, macOS and Linux with web skills.', 'https://www.electronjs.org/docs/latest/'), tool('Database', 'SQLite', 'A small database that lives in one file on the computer.', 'https://www.sqlite.org/docs.html'), tool('Testing', 'xUnit', 'Runs automatic tests for C# code. With Electron, use Vitest instead.', 'https://xunit.net/docs/getting-started/v3/getting-started'), ...editors, tool('Launch', 'Inno Setup', 'Makes a Windows installer (setup.exe) for a .NET app. With Electron, use Electron Forge.', 'https://jrsoftware.org/ishelp/')],
     phases: make({
+      ...capstone(),
+      weights: CAPSTONE_WEIGHTS,
       build: [
         t('setup', 'Set up the project', 'Create the project and run an empty window.', 'A screenshot.'),
         t('db', 'Connect the database', 'Save and load one record.', 'A screenshot.'),
+        t('early', 'Share an early test build', 'Make a rough installer now and install it on your client’s or adviser’s computer. Fix setup problems early, not the week before your defense.', 'A photo of the app on another computer.'),
         t('core', 'Build the main feature', 'Pick the one feature that solves the problem. Finish it before you start another.', 'A screenshot or short video link.'),
         t('others', 'Build the other features', 'Go down your requirements list in order. Commit after each one.', 'Your list with finished features marked.'),
+        t('admin', 'Build the admin side and reports', 'Give the admin a screen to manage users and records. Add reports that can be filtered by date and printed or saved as PDF or Excel.', 'Screenshots of the admin screen and one printed report.'),
         t('backup', 'Add backup and restore', 'Let the user save a copy of the data and bring it back.', 'A screenshot of a restored backup.'),
       ],
-      launch: [t('installer', 'Make the installer', 'Create an installer and test it on a computer that has never had your app.', 'A screenshot of the installed app.')],
+      launch: [
+        t('installer', 'Make the installer', 'Create an installer and test it on a computer that has never had your app.', 'A screenshot of the installed app.'),
+        maintain('Decide how often users should back up, and where the copy is kept. Restore one backup on another computer. Write how updates are installed and who fixes bugs after the defense.'),
+      ],
     }),
   },
   {

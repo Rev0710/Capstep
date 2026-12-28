@@ -25,7 +25,7 @@ export default function Projects() {
     <main className="page">
       <div className="head">
         <div><p className="eyebrow">{greeting()}</p><h1>Hello, {user.name.split(' ')[0]}</h1>{list?.length > 0 && <p className="lead">You have {list.length} {list.length === 1 ? 'project' : 'projects'}. Pick up where you left off.</p>}</div>
-        {list?.length > 0 && <div className="row"><Link className="btn" to="/app/new">New project</Link><Link className="btn line" to="/join">Join a team</Link></div>}
+        {list?.length > 0 && <div className="row"><Link className="btn line" to="/join">Join a team</Link></div>}
       </div>
       {notice && <p className="notice anim-in" role="status">{notice}</p>}
       <Problem onRetry={load}>{error}</Problem>

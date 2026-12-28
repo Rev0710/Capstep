@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import express from 'express';
+import mongoose from 'mongoose';
 import { randomInt } from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
@@ -51,12 +52,12 @@ function checkOpen(project, task) {
 // What the app receives. Only the owner gets the join code.
 async function view(p, user) {
   const { members, joinCode, owner, ...project } = p.toObject({ versionKey: false });
-  const names = await namesOf([owner, ...members.map((m) => m.user), ...project.tasks.map((t) => t.completedBy)]);
+  const names = await namesOf([owner, ...members.map((m) => m.user), ...project.tasks.map((t) => t.completedBy), ...project.tasks.map((t) => t.assignee)]);
   const role = isOwner(p, user) ? 'owner' : 'member';
   return {
     ...project,
-    tasks: project.tasks.map((t) => ({ ...t, completedByName: t.completedBy ? names(t.completedBy) : '' })),
-    people: [{ id: owner, name: names(owner), role: 'owner' }, ...members.map((m) => ({ id: m.user, name: names(m.user), role: 'member', joinedAt: m.joinedAt }))],
+    tasks: project.tasks.map((t) => ({ ...t, completedByName: t.completedBy ? names(t.completedBy) : '', assigneeName: t.assignee ? names(t.assignee) : '' })),
+    people: [{ id: owner, name: names(owner), role: 'owner', teamRole: project.ownerRole }, ...members.map((m) => ({ id: m.user, name: names(m.user), role: 'member', teamRole: m.role, joinedAt: m.joinedAt }))],
     me: { id: user._id, role },
     ...(role === 'owner' ? { joinCode } : {}),
     progress: getProgress(p),
@@ -157,8 +158,45 @@ router.delete('/:id/members/:userId', async (req, res) => {
   if (!isOwner(project, req.user) && !leaving) throw new HttpError(403, 'Only the project owner can do this.');
   if (!project.members.some((m) => String(m.user) === id)) throw new HttpError(404, 'We could not find that teammate.');
   project.members = project.members.filter((m) => String(m.user) !== id);
+  unassign(project, id);
   await project.save();
   res.json(leaving ? { ok: true } : { project: await view(project, req.user) });
+});
+
+/* ---------- Team roles and assigned tasks (leader only) ---------- */
+// Tasks of someone who left go back to the leader to give to another person.
+export function unassign(project, userId) {
+  for (const t of project.tasks) if (String(t.assignee) === String(userId)) { t.assignee = undefined; t.dueDate = ''; }
+}
+const inTeam = (project, id) => String(project.owner) === id || project.members.some((m) => String(m.user) === id);
+
+router.patch('/:id/people/:userId', async (req, res) => {
+  const project = await openAsOwner(req);
+  const id = checkId(req.params.userId);
+  if (!inTeam(project, id)) throw new HttpError(404, 'We could not find that teammate.');
+  const { teamRole } = parse(z.object({ teamRole: text(40, 'The role') }), req.body);
+  if (String(project.owner) === id) project.ownerRole = teamRole;
+  else project.members.find((m) => String(m.user) === id).role = teamRole;
+  await project.save();
+  res.json({ project: await view(project, req.user) });
+});
+
+router.patch('/:id/tasks/:taskId/assign', async (req, res) => {
+  const project = await openAsOwner(req);
+  const task = findTask(project, req.params.taskId);
+  const data = parse(z.object({ assignee: z.string().max(40), dueDate: optionalDay }), req.body);
+  if (!data.assignee) {
+    if (data.dueDate) throw new HttpError(400, 'Choose who will do it first.', { assignee: 'Choose who will do it first.' });
+    task.assignee = undefined;
+    task.dueDate = '';
+  } else {
+    if (!mongoose.isValidObjectId(data.assignee) || !inTeam(project, data.assignee)) throw new HttpError(400, 'Choose someone from your team.', { assignee: 'Choose someone from your team.' });
+    if (!data.dueDate) throw new HttpError(400, 'Choose a due date.', { dueDate: 'Choose a due date.' });
+    task.assignee = data.assignee;
+    task.dueDate = data.dueDate;
+  }
+  await project.save();
+  res.json({ project: await view(project, req.user) });
 });
 
 /* ---------- Tasks ---------- */

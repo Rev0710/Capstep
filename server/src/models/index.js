@@ -31,6 +31,7 @@ const templateSchema = new Schema(
     example: String,
     order: Number,
     installQuestion: { type: Boolean, default: false },
+    upgrades: { type: [String], default: [] }, // one-time updates already applied, so they never run twice
     phases: [new Schema({ ...phaseFields, tasks: [new Schema(taskFields, { _id: false })] }, { _id: false })],
     tools: [
       new Schema(
@@ -51,6 +52,9 @@ const projectTask = new Schema({
   images: [{ type: Schema.Types.ObjectId, ref: 'Image' }],
   completedAt: Date,
   completedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  // The leader can give each task to one person, with a due date (YYYY-MM-DD).
+  assignee: { type: Schema.Types.ObjectId, ref: 'User' },
+  dueDate: { type: String, default: '' },
   // Goes up with every change, so teammates cannot overwrite each other by accident.
   rev: { type: Number, default: 0 },
   // What the AI guide said, and whether the student counted the task anyway.
@@ -62,7 +66,9 @@ const projectSchema = new Schema(
   {
     owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     // Teammates who joined with the code. The owner is not in this list.
-    members: [new Schema({ user: { type: Schema.Types.ObjectId, ref: 'User' }, joinedAt: Date }, { _id: false })],
+    members: [new Schema({ user: { type: Schema.Types.ObjectId, ref: 'User' }, joinedAt: Date, role: { type: String, default: '' } }, { _id: false })],
+    // The owner is the team leader. Their role in the team, such as Project Manager.
+    ownerRole: { type: String, default: '' },
     joinCode: { type: String, default: '', index: true },
     title: { type: String, required: true },
     description: { type: String, default: '' },

@@ -28,11 +28,16 @@ export async function buildReport(project, { from, to, today }) {
   const logs = await Log.find({ project: project._id, ...(from || to ? { date } : {}) }).sort('date createdAt').lean();
   const progress = getProgress(project);
   const team = [project.owner, ...project.members.map((m) => m.user)];
-  const names = await namesOf([...team, ...logs.map((l) => l.owner), ...project.tasks.map((t) => t.completedBy)]);
+  const names = await namesOf([...team, ...logs.map((l) => l.owner), ...project.tasks.map((t) => t.completedBy), ...project.tasks.map((t) => t.assignee)]);
+  const day = today || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  // On time means finished on or before the due date, counted in Philippine time.
+  const doneOn = (t) => t.completedAt && new Date(t.completedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  const late = (t) => !!t.dueDate && (t.status === 'done' ? doneOn(t) > t.dueDate : day > t.dueDate);
+  const roleOf = (id) => (String(project.owner) === String(id) ? project.ownerRole : project.members.find((m) => String(m.user) === String(id))?.role) || '';
   // Everyone in the team now, plus anyone who left but did some of the work.
   const everyone = [...new Set([...team, ...logs.map((l) => l.owner), ...project.tasks.map((t) => t.completedBy)].filter(Boolean).map(String))];
   const titleOf = (id) => project.tasks.find((t) => String(t._id) === String(id))?.title || '';
-  const shape = (t) => ({ id: t._id, title: t.title, note: t.note, links: t.links, images: t.images, completedAt: t.completedAt, completedBy: t.completedBy && everyone.length > 1 ? names(t.completedBy) : '', countedAnyway: t.countedAnyway, review: t.review?.verdict ? { verdict: t.review.verdict, feedback: t.review.feedback } : null });
+  const shape = (t) => ({ id: t._id, title: t.title, note: t.note, links: t.links, images: t.images, completedAt: t.completedAt, completedBy: t.completedBy && everyone.length > 1 ? names(t.completedBy) : '', assignee: t.assignee ? names(t.assignee) : '', dueDate: t.dueDate, late: late(t), countedAnyway: t.countedAnyway, review: t.review?.verdict ? { verdict: t.review.verdict, feedback: t.review.feedback } : null });
 
   return {
     title: project.title, description: project.description, type: project.typeTitle, installable: project.installable,
@@ -42,12 +47,13 @@ export async function buildReport(project, { from, to, today }) {
     progress,
     phases: progress.phases.map((p) => {
       const tasks = project.tasks.filter((t) => t.phaseKey === p.key);
-      return { ...p, finished: tasks.filter((t) => t.status === 'done').map(shape), remaining: tasks.filter((t) => t.status !== 'done').map((t) => ({ id: t._id, title: t.title, needsFix: t.status === 'needs_fix' })) };
+      return { ...p, finished: tasks.filter((t) => t.status === 'done').map(shape), remaining: tasks.filter((t) => t.status !== 'done').map((t) => ({ id: t._id, title: t.title, needsFix: t.status === 'needs_fix', assignee: t.assignee ? names(t.assignee) : '', dueDate: t.dueDate, late: late(t) })) };
     }),
     logs: logs.map(({ owner, ...l }) => ({ ...l, task: titleOf(l.task), by: names(owner) })),
     contributions: everyone.length < 2 ? [] : everyone.map((id) => {
       const own = logs.filter((l) => String(l.owner) === id);
-      return { name: names(id), tasks: project.tasks.filter((t) => t.status === 'done' && String(t.completedBy) === id).length, entries: own.length, hours: Math.round(own.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10 };
+      const assigned = project.tasks.filter((t) => String(t.assignee) === id);
+      return { name: names(id), role: roleOf(id), assigned: assigned.length, late: assigned.filter(late).length, tasks: project.tasks.filter((t) => t.status === 'done' && String(t.completedBy) === id).length, entries: own.length, hours: Math.round(own.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10 };
     }),
     totals: { hours: Math.round(logs.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10, days: new Set(logs.map((l) => l.date)).size },
     tools: project.tools.map((t) => ({ part: t.part, name: t.name, why: t.why })),
@@ -148,19 +154,20 @@ export async function reportPdf(r, project, studentName) {
 
   if (r.contributions.length) {
     heading('Team contribution');
-    say('Counted from the tasks each person finished and the daily logs they wrote.', { gap: 8 });
-    const at = [M, M + 235, M + 325, M + 415];
-    const line = (cells, font, y) => cells.forEach((c, i) => doc.font(font).fontSize(10).fillColor(NAVY).text(c, at[i], y, { width: i ? 72 : 225, align: i ? 'right' : 'left' }));
-    room(24 + r.contributions.length * 24);
-    line(['Name', 'Tasks', 'Logs', 'Hours'], 'bold', doc.y);
+    say('Counted from the tasks each person finished and the daily logs they wrote. Late counts tasks the leader assigned that were finished after, or are still open past, their due date.', { gap: 8 });
+    const at = [M, M + 200, M + 265, M + 330, M + 395];
+    const line = (cells, font, y) => cells.forEach((c, i) => doc.font(font).fontSize(10).fillColor(NAVY).text(c, at[i], y, { width: i ? 60 : 190, align: i ? 'right' : 'left' }));
+    room(24 + r.contributions.length * 30);
+    line(['Name and role', 'Tasks', 'Late', 'Logs', 'Hours'], 'bold', doc.y);
     doc.y += 4;
     for (const c of r.contributions) {
       room(30);
       const y = doc.y;
       doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.7).strokeColor(LINE).stroke();
       doc.y = y + 7;
-      line(['', c.tasks, c.entries, c.hours].map(String), 'body', y + 7);
-      doc.text(c.name, M, y + 7, { width: 225 }); // last, because a long name can wrap
+      line(['', c.tasks, c.assigned ? c.late : '–', c.entries, c.hours].map(String), 'body', y + 7);
+      doc.font('body').fontSize(10).fillColor(NAVY).text(c.name, M, y + 7, { width: 190 }); // last, because a long name can wrap
+      if (c.role) doc.fontSize(9).fillColor('#55657a').text(c.role, M, doc.y + 1, { width: 190 });
       doc.y += 7;
     }
   }
@@ -175,7 +182,7 @@ export async function reportPdf(r, project, studentName) {
     for (const t of p.finished) {
       room(56);
       say(t.title, { font: 'bold', size: 11, gap: 1 });
-      say(`${t.completedAt ? `Finished ${t.completedAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' })}${t.completedBy ? ` by ${t.completedBy}` : ''}. ` : ''}${reviewLabel(t)}`, { size: 9.5, gap: 3 });
+      say(`${t.completedAt ? `Finished ${t.completedAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' })}${t.completedBy ? ` by ${t.completedBy}` : ''}. ` : ''}${t.assignee ? `Assigned to ${t.assignee}, due ${longDate(t.dueDate)}, ${t.late ? 'finished late' : 'finished on time'}. ` : ''}${reviewLabel(t)}`, { size: 9.5, gap: 3 });
       if (t.note) say(t.note, { gap: 3 });
       for (const l of t.links) { doc.font('body').fontSize(10).fillColor(NAVY).text(l, M, doc.y, { width: W, link: l, underline: true }); doc.y += 3; }
       const shots = t.images.map((i) => pictures.get(String(i))).filter(Boolean);
@@ -209,7 +216,7 @@ export async function reportPdf(r, project, studentName) {
   heading('Work that remains');
   const left = r.phases.filter((p) => p.remaining.length);
   if (!left.length) say('All tasks are finished.');
-  for (const p of left) { room(40); say(p.title, { font: 'bold', gap: 1 }); say(p.remaining.map((t) => `${t.title}${t.needsFix ? ' (needs a fix)' : ''}`).join(', ') + '.', { gap: 7 }); }
+  for (const p of left) { room(40); say(p.title, { font: 'bold', gap: 1 }); say(p.remaining.map((t) => `${t.title}${t.needsFix ? ' (needs a fix)' : ''}${t.assignee ? ` (${t.assignee}, due ${longDate(t.dueDate)}${t.late ? ', late' : ''})` : ''}`).join(', ') + '.', { gap: 7 }); }
 
   heading('Planned tools');
   say([...new Set(r.tools.map((t) => t.name))].join(', ') + '.');

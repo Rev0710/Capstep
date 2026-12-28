@@ -79,4 +79,12 @@ export async function shrinkImage(file) {
 }
 
 export const today = () => new Date().toLocaleDateString('en-CA');
+// An assigned task is late when it is still open after its due date, or was finished after it.
+export function due(t) {
+  if (!t.dueDate) return null;
+  const finished = t.status === 'done' && t.completedAt ? new Date(t.completedAt).toLocaleDateString('en-CA') : '';
+  const late = finished ? finished > t.dueDate : today() > t.dueDate;
+  const days = Math.round((new Date(`${t.dueDate}T00:00:00`) - new Date(`${today()}T00:00:00`)) / 864e5);
+  return { late, days, finished: !!finished };
+}
 export const niceDate = (d) => (d ? new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '');

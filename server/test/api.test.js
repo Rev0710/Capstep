@@ -102,17 +102,18 @@ test('tasks need proof, phases open in order and points follow the formula', asy
   assert.equal((await c('PATCH', `${url}/tasks/${plan[0]._id}`, { finish: true })).status, 400);
   assert.equal((await c('PATCH', `${url}/tasks/${design[0]._id}`, { finish: true, note: 'I wrote the whole problem.' })).status, 409);
   assert.equal((await c('PATCH', `${url}/tasks/${plan[0]._id}`, { links: ['javascript:alert(1)'] })).status, 400);
-  for (const t of plan.slice(0, 4)) {
+  for (const t of plan.slice(0, 5)) {
     const r = await c('PATCH', `${url}/tasks/${t._id}`, { note: 'I built and styled a page.', links: ['https://github.com/ana/x'], finish: true });
     assert.equal(r.status, 200);
     p = r.body.project;
   }
-  // 4 of 5 tasks in a phase worth 15 points is 12 points, and 80% opens the next phase.
+  // 5 of 6 tasks in a phase worth 15 points is 12.5 points, shown as 12. 83% opens the next phase.
   assert.equal(p.progress.percent, 12);
   assert.equal(p.progress.phases[1].unlocked, true);
   assert.equal(p.progress.phases[2].unlocked, false);
   p = (await c('PATCH', `${url}/tasks/${plan[0]._id}`, { finish: false })).body.project;
-  assert.equal(p.progress.percent, 9);
+  assert.equal(p.progress.percent, 10);
+  assert.equal(p.progress.phases[1].unlocked, false);
 });
 test('every roadmap adds up to exactly 100%', async () => {
   for (const t of await Template.find().lean()) {
@@ -151,7 +152,7 @@ test('AI can ask for a fix, the student can count it anyway, and the report says
     assert.equal(p.progress.percent, 0);
     assert.match(sent.messages[0].content.at(-1).text, /A page with a form/);
     p = (await c('PATCH', url, { finish: true })).body.project;
-    assert.equal(p.progress.percent, 3);
+    assert.equal(p.progress.percent, 2); // 1 of 6 Plan tasks: 2.5 points, rounded down
     assert.equal((await c('GET', `/projects/${p._id}/report`)).body.phases[0].finished[0].countedAnyway, true);
     answer = '{"verdict":"looks_good","feedback":"Nice.","question":"","study":[]}';
     p = (await c('POST', `${url}/review`)).body.project;
@@ -217,7 +218,7 @@ test('the old Learn phase is removed, but never from a project where it was star
   for (const status of ['todo', 'done']) {
     const p = await Project.findById((await newProject(c)).body.project._id);
     const old = learn(status);
-    p.phases = [old.phase, ...p.phases.map((x) => ({ ...x.toObject(), weight: x.key === 'build' ? 30 : x.weight }))];
+    p.phases = [old.phase, ...p.phases.map((x) => ({ ...x.toObject(), weight: x.key === 'build' ? x.weight - 10 : x.weight }))];
     p.tasks.unshift(old.task);
     await p.save();
     ids.push(p._id);
@@ -225,7 +226,7 @@ test('the old Learn phase is removed, but never from a project where it was star
   await removeLearnPhase();
   await removeLearnPhase(); // running it again changes nothing
   const [fresh, started] = [await Project.findById(ids[0]), await Project.findById(ids[1])];
-  assert.deepEqual(fresh.phases.map((p) => p.weight), [15, 15, 40, 10, 10, 10]);
+  assert.deepEqual(fresh.phases.map((p) => p.weight), [15, 15, 35, 10, 15, 10]);
   assert.ok(!fresh.tasks.some((t) => t.phaseKey === 'learn'));
   assert.equal(getProgress(fresh).phases[0].unlocked, true);
   assert.equal(started.tasks[0].note, 'I built a practice page.');
@@ -286,7 +287,7 @@ test('a team shares one project, with clear limits for teammates', async () => {
   assert.equal((await ana('GET', `${url}/images/${image}`)).status, 200);
   assert.equal((await eve('GET', `${url}/images/${image}`)).status, 404);
   const report = (await ana('GET', `${url}/report`)).body;
-  assert.deepEqual(report.contributions, [{ name: 'Ana Cruz', tasks: 0, entries: 0, hours: 0 }, { name: 'Ben Santos', tasks: 1, entries: 1, hours: 2 }]);
+  assert.deepEqual(report.contributions, [{ name: 'Ana Cruz', role: '', assigned: 0, late: 0, tasks: 0, entries: 0, hours: 0 }, { name: 'Ben Santos', role: '', assigned: 0, late: 0, tasks: 1, entries: 1, hours: 2 }]);
   assert.equal((await ana('GET', `${url}/report.pdf`)).status, 200);
 
   // Teammates cannot do what only the owner may do.
@@ -459,4 +460,112 @@ test('a student can delete an open report, and has at most 5 waiting at once', a
   assert.equal(await ReportImage.countDocuments({ report: first.body.report.id }), 0);
   for (let i = 0; i < 5; i++) assert.equal((await send(i + 2)).status, 201);
   assert.equal((await send(9)).status, 400);
+});
+
+test('web, mobile and desktop roadmaps include what capstone panels ask for', async () => {
+  const [c] = await signup('capstone@gmail.com');
+  for (const type of ['webapp', 'mobile', 'desktop']) {
+    const p = (await newProject(c, { type, installable: false })).body.project;
+    const keys = p.tasks.map((t) => `${t.phaseKey}.${t.key}`);
+    for (const k of ['plan.related', 'design.diagrams', 'build.early', 'build.admin', 'test.evaluation', 'launch.maintain']) assert.ok(keys.includes(k), `${type} ${k}`);
+    assert.deepEqual(p.phases.map((x) => x.weight), [15, 15, 35, 10, 15, 10], type);
+    const tools = p.tools.map((t) => t.name);
+    for (const name of ['Figma', 'draw.io']) assert.ok(tools.includes(name), `${type} ${name}`);
+  }
+  const desktop = (await newProject(c, { type: 'desktop' })).body.project.tools.map((t) => t.name);
+  assert.ok(desktop.includes('Inno Setup') && desktop.includes('WinForms or WPF (.NET)') && !desktop.includes('.NET'));
+  // The other types did not change.
+  const site = (await newProject(c, { type: 'website' })).body.project;
+  assert.ok(!site.tasks.some((t) => t.key === 'evaluation'));
+});
+
+test('saved roadmaps get the new tasks once, and admin edits stay', async () => {
+  const { addCapstoneTasks } = await import('../src/data/seed.js');
+  const NEW = ['related', 'diagrams', 'early', 'admin', 'evaluation', 'maintain'];
+  // Make the saved web app and desktop roadmaps look like the old version, with admin edits.
+  const old = async (type, weights) => {
+    const t = await Template.findOne({ type });
+    t.upgrades = [];
+    t.phases = t.toObject().phases.map((p) => ({ ...p, weight: weights[p.key], tasks: p.tasks.filter((x) => !NEW.includes(x.key)) }));
+    t.phases[0].tasks[0].title = 'Problem statement (edited by admin)';
+    t.tools = t.toObject().tools.filter((x) => !['Figma', 'draw.io', 'Vitest', 'Inno Setup', 'xUnit'].includes(x.name)).map((x) => (x.name === 'WinForms or WPF (.NET)' ? { ...x, name: '.NET' } : x));
+    await t.save();
+  };
+  await old('webapp', { plan: 15, design: 15, build: 40, secure: 10, test: 10, launch: 10 });
+  await old('desktop', { plan: 20, design: 10, build: 40, secure: 10, test: 10, launch: 10 }); // an admin changed these
+
+  await addCapstoneTasks();
+  const web = await Template.findOne({ type: 'webapp' }).lean();
+  const plan = web.phases[0].tasks.map((x) => x.key);
+  assert.deepEqual(plan.slice(0, 2), ['problem', 'related']); // put in the right place
+  assert.equal(web.phases[0].tasks[0].title, 'Problem statement (edited by admin)');
+  for (const k of NEW) assert.ok(web.phases.some((p) => p.tasks.some((x) => x.key === k)), k);
+  assert.deepEqual(web.phases.map((p) => p.weight), [15, 15, 35, 10, 15, 10]);
+  assert.ok(web.tools.some((x) => x.name === 'Figma'));
+  const desk = await Template.findOne({ type: 'desktop' }).lean();
+  assert.deepEqual(desk.phases.map((p) => p.weight), [20, 10, 40, 10, 10, 10]); // admin weights kept
+  assert.ok(desk.tools.some((x) => x.name === 'WinForms or WPF (.NET)') && !desk.tools.some((x) => x.name === '.NET'));
+
+  // It runs once: a task an admin removes later does not come back.
+  const t = await Template.findOne({ type: 'webapp' });
+  t.phases[4].tasks = t.phases[4].tasks.filter((x) => x.key !== 'evaluation');
+  await t.save();
+  await addCapstoneTasks();
+  const again = await Template.findOne({ type: 'webapp' }).lean();
+  assert.ok(!again.phases[4].tasks.some((x) => x.key === 'evaluation'));
+  assert.equal(again.phases.flatMap((p) => p.tasks).length, web.phases.flatMap((p) => p.tasks).length - 1);
+});
+
+test('the leader gives roles and assigns tasks with due dates; late work shows on the report', async () => {
+  const [lead, leadInfo] = await signup('lead.roles@gmail.com', { name: 'Lia Leader' });
+  const [mem, memInfo] = await signup('mem.roles@gmail.com', { name: 'Max Member' });
+  const [out] = await signup('out.roles@gmail.com', { name: 'Olive Outside' });
+  let p = (await newProject(lead)).body.project;
+  const url = `/projects/${p._id}`;
+  const code = (await lead('POST', `${url}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${code}`);
+  const [leadId, memId] = [leadInfo.body.user.id, memInfo.body.user.id];
+  const [t1, t2, t3] = p.tasks;
+
+  // Roles: only the leader, for people in the team.
+  assert.equal((await mem('PATCH', `${url}/people/${memId}`, { teamRole: 'Leader now' })).status, 403);
+  assert.equal((await lead('PATCH', `${url}/people/${memId}`, { teamRole: 'x'.repeat(41) })).status, 400);
+  assert.equal((await lead('PATCH', `${url}/people/${leadId}`, { teamRole: 'Project Manager' })).status, 200);
+  p = (await lead('PATCH', `${url}/people/${memId}`, { teamRole: 'Programmer' })).body.project;
+  assert.deepEqual(p.people.map((x) => x.teamRole), ['Project Manager', 'Programmer']);
+
+  // Assigning: only the leader, one person from the team, with a due date.
+  const assign = (who, task, body) => who('PATCH', `${url}/tasks/${task._id}/assign`, body);
+  assert.equal((await assign(mem, t1, { assignee: memId, dueDate: '2026-01-10' })).status, 403);
+  assert.equal((await assign(out, t1, { assignee: memId, dueDate: '2026-01-10' })).status, 404);
+  assert.equal((await assign(lead, t1, { assignee: memId, dueDate: '' })).status, 400);
+  assert.equal((await assign(lead, t1, { assignee: '', dueDate: '2026-01-10' })).status, 400);
+  const outsider = (await out('GET', '/auth/me')).body.user.id;
+  assert.equal((await assign(lead, t1, { assignee: outsider, dueDate: '2026-01-10' })).status, 400);
+  assert.equal((await assign(lead, t1, { assignee: memId, dueDate: '2026-02-30' })).status, 400);
+  p = (await assign(lead, t1, { assignee: memId, dueDate: '2000-01-01' })).body.project; // already past
+  assert.equal(p.tasks[0].assigneeName, 'Max Member');
+  await assign(lead, t2, { assignee: memId, dueDate: '2999-12-31' });
+  await assign(lead, t3, { assignee: leadId, dueDate: '2999-12-31' });
+
+  // The member still finishes the work. Assigning does not touch the proof.
+  const proof = { note: 'Interviewed two nurses about the queue.', finish: true };
+  assert.equal((await mem('PATCH', `${url}/tasks/${t1._id}`, proof)).status, 200);
+  assert.equal((await mem('PATCH', `${url}/tasks/${t2._id}`, proof)).status, 200);
+  const r = (await lead('GET', `${url}/report?today=2026-12-28`)).body;
+  const done = r.phases[0].finished;
+  assert.equal(done.find((t) => t.id === t1._id).late, true);
+  assert.equal(done.find((t) => t.id === t2._id).late, false);
+  const max = r.contributions.find((c) => c.name === 'Max Member');
+  assert.deepEqual([max.role, max.assigned, max.late, max.tasks], ['Programmer', 2, 1, 2]);
+  assert.equal((await lead('GET', `${url}/report.pdf`)).status, 200);
+
+  // Unassigning, and a member who leaves gives their tasks back.
+  p = (await assign(lead, t3, { assignee: '', dueDate: '' })).body.project;
+  assert.equal(p.tasks[2].assignee, undefined);
+  await assign(lead, t3, { assignee: memId, dueDate: '2999-12-31' });
+  await mem('DELETE', `${url}/members/${memId}`);
+  p = (await lead('GET', url)).body.project;
+  assert.ok(!p.tasks.some((t) => t.assignee === memId));
+  assert.equal(p.tasks.find((t) => t._id === t1._id).completedByName, 'Max Member'); // their finished work stays
 });

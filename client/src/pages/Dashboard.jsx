@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { api, niceDate, today } from '../api.js';
+import { api, due, niceDate, today } from '../api.js';
 import AskGuide from '../components/AskGuide.jsx';
 import { Bar, Check, Guide, Problem, Ring } from '../components/ui.jsx';
 
@@ -21,6 +21,11 @@ export default function Dashboard() {
   const logged = days.filter((d) => logs?.some((l) => l.date === d)).length;
   const hours = logs ? logs.reduce((s, l) => s + (l.hours || 0), 0) : null;
   const left = project.preOralDate ? daysUntil(project.preOralDate) : null;
+
+  // Open tasks the leader assigned: the leader sees everyone's, a member sees their own. Soonest first.
+  const leader = project.me.role === 'owner';
+  const assigned = project.tasks.filter((t) => t.assignee && t.status !== 'done' && (leader || t.assignee === project.me.id)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const late = assigned.filter((t) => due(t).late).length;
 
   // The latest finished tasks and logs, newest first.
   const activity = [
@@ -66,6 +71,16 @@ export default function Dashboard() {
           <Link className="btn line" to="daily">Write a daily log</Link>
           <div className="gap"><AskGuide project={project} /></div>
         </section>
+        {team && (assigned.length > 0 || leader) && <section className="panel wide">
+          <div className="panel-head"><h2>{leader ? 'Team tasks' : 'My tasks'}{late > 0 && <span className="pill late">{late} late</span>}</h2><Link to="roadmap">Open roadmap</Link></div>
+          {assigned.length === 0 && <p className="hint">Open a task on the roadmap to assign it to a teammate with a due date.</p>}
+          <ul className="due-list">{assigned.slice(0, 8).map((t) => { const d = due(t); return (
+            <li key={t._id} className={d.late ? 'late' : d.days <= 2 ? 'soon' : ''}>
+              <Link to={`roadmap?task=${t._id}`}><b>{t.title}</b>{leader && <span>{t.assignee === project.me.id ? 'You' : t.assigneeName}</span>}</Link>
+              <span className="when">{d.late ? `Late by ${-d.days} ${d.days === -1 ? 'day' : 'days'}` : d.days === 0 ? 'Due today' : d.days === 1 ? 'Due tomorrow' : `Due ${shortDate(t.dueDate)}`}</span>
+            </li>); })}</ul>
+          {assigned.length > 8 && <p className="hint">And {assigned.length - 8} more on the roadmap.</p>}
+        </section>}
         <section className="panel wide">
           <div className="panel-head"><h2>Recent activity</h2>{team && <Link to="team">Team ({project.people.length})</Link>}</div>
           {logs && activity.length === 0 && <p className="hint">Finished tasks and daily logs will show here.</p>}

@@ -1,0 +1,19 @@
+import { NavLink } from 'react-router-dom';
+
+const icon = (d) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const sections = [
+  ['', 'Dashboard', 'M4 13h6V4H4zM14 20h6V11h-6zM4 20h6v-3H4zM14 7h6V4h-6z'],
+  ['roadmap', 'Roadmap', 'M4 20h4v-5h5v-5h5V4h2'],
+  ['daily', 'Daily log', 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4'],
+  ['tools', 'Tools', 'M8 7l-5 5 5 5M16 7l5 5-5 5'],
+  ['report', 'Report', 'M6 3h8l4 4v14H6zM9 12h6M9 16h6'],
+];
+
+// The project sections, used by the side panel on wide screens and the phone menu.
+export default function ProjectNav({ id, className = 'side-nav' }) {
+  return (
+    <ul className={className}>
+      {sections.map(([to, title, d]) => <li key={title}><NavLink to={`/app/p/${id}${to ? `/${to}` : ''}`} end={!to}>{icon(d)}<span>{title}</span></NavLink></li>)}
+    </ul>
+  );
+}

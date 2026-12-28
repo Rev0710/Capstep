@@ -4,15 +4,17 @@ import { api, niceDate } from '../api.js';
 
 const niceDateTime = (d) => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 import { useSession } from '../session.jsx';
-import { Field, Guide, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
+import { Bar, Field, Guide, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
+
+const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 export default function Admin() {
   useTitle('Admin');
   const { tab = 'overview' } = useParams();
-  const Page = { overview: Overview, users: Users, roadmaps: Roadmaps }[tab] || Overview;
+  const Page = { overview: Overview, users: Users, reports: Reports, roadmaps: Roadmaps }[tab] || Overview;
   return (
-    <main className="page"><h1>Admin</h1>
-      <nav className="subtabs" aria-label="Admin"><NavLink to="/admin" end>Overview</NavLink><NavLink to="/admin/users">Users</NavLink><NavLink to="/admin/roadmaps">Roadmaps</NavLink></nav>
+    <main className="page"><div className="head"><div><p className="eyebrow">Admin console</p><h1>Admin</h1></div></div>
+      <nav className="subtabs" aria-label="Admin"><NavLink to="/admin" end>Overview</NavLink><NavLink to="/admin/users">Users</NavLink><NavLink to="/admin/reports">Reports</NavLink><NavLink to="/admin/roadmaps">Roadmaps</NavLink></nav>
       <Page />
     </main>
   );
@@ -30,9 +32,11 @@ function Overview() {
   const { data, error, load } = useLoad('/admin/overview');
   if (!data) return error ? <Problem onRetry={load}>{error}</Problem> : <Loading />;
   return <>
-    <dl className="stats">{[['Students', data.users], ['Projects', data.projects], ['Average progress', `${data.average}%`], ['Daily logs', data.logs], ['AI requests today', data.aiToday]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-    <h2>Projects</h2>
-    {data.rows.length === 0 ? <p>Projects will appear here when students create them.</p> : <div className="scroll"><table><thead><tr><th scope="col">Project</th><th scope="col">Student</th><th scope="col">Type</th><th scope="col">Pre-oral</th><th scope="col">Progress</th></tr></thead><tbody>{data.rows.map((r) => <tr key={r.id}><th scope="row">{r.title}</th><td>{r.owner}</td><td>{r.type}</td><td>{niceDate(r.preOralDate) || 'Not set'}</td><td>{r.percent}%</td></tr>)}</tbody></table></div>}
+    <ul className="kpis" aria-label="Capstep numbers">{[['Students', data.users], ['Projects', data.projects], ['Average progress', data.average, '%'], ['Daily logs', data.logs], ['Reports waiting', data.openReports], ['AI requests today', data.aiToday]].map(([k, v, unit]) => <li key={k}><span>{k}</span><b>{v}{unit && <small>{unit}</small>}</b></li>)}</ul>
+    <section className="panel">
+    <div className="panel-head"><h2>Projects</h2><span className="hint">{data.rows.length} in total</span></div>
+    {data.rows.length === 0 ? <p>Projects will appear here when students create them.</p> : <div className="scroll"><table className="admin-table"><thead><tr><th scope="col">Project</th><th scope="col">Student</th><th scope="col">Type</th><th scope="col">Pre-oral</th><th scope="col">Progress</th></tr></thead><tbody>{data.rows.map((r) => <tr key={r.id}><th scope="row">{r.title}</th><td>{r.owner}</td><td>{r.type}</td><td>{niceDate(r.preOralDate) || <span className="hint">Not set</span>}</td><td><div className="cell-bar"><Bar percent={r.percent} label={`${r.title} progress`} /><b>{r.percent}%</b></div></td></tr>)}</tbody></table></div>}
+    </section>
   </>;
 }
 
@@ -59,8 +63,55 @@ function Users() {
       <p className="hint">These students asked for a reset code on the Forgot password page. Check who is asking before you create a code.</p>
       <ul>{data.requests.map((u) => <li key={u.id}><div><b>{u.name}</b><span>{u.email}</span><span className="hint">Asked {niceDateTime(u.requestedAt)}</span></div><div className="row tight"><button className="btn small" disabled={!!act.busy || !u.active || u.id === me.id} onClick={() => act.run('reset', u)}>Create code</button><button className="link" disabled={!!act.busy} onClick={() => act.run('cancel', u)}>Turn down</button></div></li>)}</ul>
     </section>}
-    {!data ? !error && <Loading /> : <div className="scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>{data.users.map((u) => <tr key={u.id}><th scope="row">{u.name}</th><td>{u.email}</td><td>{u.role === 'admin' ? 'Admin' : 'User'}</td><td>{u.active ? 'Active' : 'Turned off'}{u.codeUntil && <><br /><span className="hint">Code until {niceDateTime(u.codeUntil)}</span></>}{u.requestedAt && <><br /><span className="hint">Asked for a code</span></>}</td><td>{u.id === me.id ? 'This is you' : <div className="row tight">{u.active && <button className="link" disabled={!!act.busy} onClick={() => confirm(`Create a one-time reset code for ${u.name}? Their current password keeps working until they use it.`) && act.run('reset', u)}>{u.codeUntil ? 'New reset code' : 'Reset code'}</button>}{u.codeUntil && <button className="link" disabled={!!act.busy} onClick={() => act.run('cancel', u)}>Stop code</button>}<button className="link" disabled={!!act.busy} onClick={() => (!u.active || confirm(`Turn off the account of ${u.name}?`)) && act.run('active', u)}>{u.active ? 'Turn off' : 'Turn on'}</button><button className="link" disabled={!!act.busy} onClick={() => confirm(u.role === 'admin' ? `Remove admin access from ${u.name}?` : `Make ${u.name} an admin? They will be able to manage users and roadmaps.`) && act.run('role', u)}>{u.role === 'admin' ? 'Remove admin' : 'Make admin'}</button></div>}</td></tr>)}</tbody></table>{data.users.length === 0 && <p>No user matches that search.</p>}</div>}
+    {!data ? !error && <Loading /> : <section className="panel"><div className="panel-head"><h2>All users</h2><span className="hint">{data.users.length} shown</span></div><div className="scroll"><table className="admin-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>{data.users.map((u) => <tr key={u.id}><th scope="row"><div className="who-cell"><span className="avatar" aria-hidden="true">{initials(u.name)}</span><div><b>{u.name}</b><span className="hint">{u.email}</span></div></div></th><td><span className={`badge ${u.role === 'admin' ? 'complete' : 'locked'}`}>{u.role === 'admin' ? 'Admin' : 'User'}</span></td><td><span className={`status ${u.active ? 'on' : 'off'}`}>{u.active ? 'Active' : 'Turned off'}</span>{u.codeUntil && <><br /><span className="hint">Code until {niceDateTime(u.codeUntil)}</span></>}{u.requestedAt && <><br /><span className="hint">Asked for a code</span></>}</td><td>{u.id === me.id ? 'This is you' : <div className="row tight">{u.active && <button className="link" disabled={!!act.busy} onClick={() => confirm(`Create a one-time reset code for ${u.name}? Their current password keeps working until they use it.`) && act.run('reset', u)}>{u.codeUntil ? 'New reset code' : 'Reset code'}</button>}{u.codeUntil && <button className="link" disabled={!!act.busy} onClick={() => act.run('cancel', u)}>Stop code</button>}<button className="link" disabled={!!act.busy} onClick={() => (!u.active || confirm(`Turn off the account of ${u.name}?`)) && act.run('active', u)}>{u.active ? 'Turn off' : 'Turn on'}</button><button className="link" disabled={!!act.busy} onClick={() => confirm(u.role === 'admin' ? `Remove admin access from ${u.name}?` : `Make ${u.name} an admin? They will be able to manage users and roadmaps.`) && act.run('role', u)}>{u.role === 'admin' ? 'Remove admin' : 'Make admin'}</button></div>}</td></tr>)}</tbody></table>{data.users.length === 0 && <p>No user matches that search.</p>}</div></section>}
   </>;
+}
+
+const STATUS = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' };
+
+function Reports() {
+  const [filter, setFilter] = useState('');
+  const { data, error, load } = useLoad(`/admin/reports${filter ? `?status=${filter}` : ''}`);
+  const total = data ? Object.values(data.count).reduce((s, n) => s + n, 0) : 0;
+  return <>
+    <div className="filter-chips" role="group" aria-label="Show reports">
+      {[['', 'All', total], ['open', 'Open', data?.count.open], ['in_progress', 'In progress', data?.count.in_progress], ['resolved', 'Resolved', data?.count.resolved]].map(([k, label, n]) => (
+        <button key={k || 'all'} type="button" className={`filter-chip${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}{n !== undefined && <span>{n}</span>}</button>
+      ))}
+    </div>
+    <Problem onRetry={load}>{error}</Problem>
+    {!data && !error && <Loading />}
+    {data && data.reports.length === 0 && <div className="empty-soft"><p><b>{filter ? 'No reports here.' : 'No technical reports yet.'}</b></p><p className="hint">When a student reports a problem on their Help page, it appears here.</p></div>}
+    <ul className="report-list admin-reports">{data?.reports.map((r) => <AdminReport key={r.id + r.updatedAt} report={r} onSaved={load} />)}</ul>
+  </>;
+}
+
+function AdminReport({ report: r, onSaved }) {
+  const [reply, setReply] = useState(r.reply);
+  const [status, setStatus] = useState(r.status);
+  const [saved, setSaved] = useState('');
+  const act = useAction(async (next) => {
+    await api.patch(`/admin/reports/${r.id}`, { reply, status: next || status });
+    setSaved('Saved. The student can see it on their Help page.');
+    await onSaved();
+  });
+  const dirty = reply !== r.reply || status !== r.status;
+  return (
+    <li className={`report-card ${r.status}`}>
+      <div className="report-top"><span className={`badge status-${r.status}`}>{STATUS[r.status]}</span><span className="chip">{r.typeLabel}</span><time dateTime={r.createdAt}>{niceDateTime(r.createdAt)}</time></div>
+      <div className="who-cell"><span className="avatar" aria-hidden="true">{initials(r.from.name)}</span><div><b>{r.from.name}</b><span className="hint">{r.from.email}</span></div></div>
+      <h3>{r.subject}</h3>
+      <p className="keep">{r.details}</p>
+      {r.images.length > 0 && <div className="shots">{r.images.map((img, i) => <a key={img} href={`/api/reports/${r.id}/images/${img}`} target="_blank" rel="noreferrer" title="Open the full picture"><img src={`/api/reports/${r.id}/images/${img}`} alt={`Screenshot ${i + 1} from ${r.from.name}`} /></a>)}</div>}
+      <form className="reply-form" onSubmit={(e) => { e.preventDefault(); act.run(); }}>
+        <Field label="Your answer to the student" area rows="3" maxLength="2000" value={reply} onChange={(e) => { setSaved(''); setReply(e.target.value); }} hint={r.repliedAt ? `Last answer by ${r.repliedBy}, ${niceDateTime(r.repliedAt)}.` : 'The student sees this on their Help page.'} error={act.error?.fields?.reply} />
+        <Field label="Status" value={status} onChange={(e) => { setSaved(''); setStatus(e.target.value); }}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Field>
+        <Problem>{act.error && !act.error.fields?.reply && act.error.message}</Problem>
+        <div className="row"><button className="btn" disabled={!dirty || !!act.busy}>{act.busy ? 'Saving…' : 'Save answer'}</button>{r.status !== 'resolved' && !dirty && <button type="button" className="btn line" disabled={!!act.busy} onClick={() => { setStatus('resolved'); act.run('resolved'); }}>Mark as resolved</button>}</div>
+        <p role="status" className="hint">{saved}</p>
+      </form>
+    </li>
+  );
 }
 
 function Roadmaps() {

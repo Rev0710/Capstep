@@ -106,6 +106,34 @@ const imageSchema = new Schema(
   { timestamps: true },
 );
 
+// A technical problem a student sends to the admins, with up to 3 screenshots.
+const issueReportSchema = new Schema(
+  {
+    owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    type: { type: String, required: true },
+    subject: { type: String, required: true },
+    details: { type: String, required: true },
+    page: { type: String, default: '' },
+    images: [{ type: Schema.Types.ObjectId, ref: 'ReportImage' }],
+    status: { type: String, enum: ['open', 'in_progress', 'resolved'], default: 'open', index: true },
+    reply: { type: String, default: '' },
+    repliedBy: { type: String, default: '' },
+    repliedAt: Date,
+    replySeen: { type: Boolean, default: true },
+  },
+  { timestamps: true },
+);
+
+const reportImageSchema = new Schema(
+  {
+    owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    report: { type: Schema.Types.ObjectId, ref: 'IssueReport', required: true, index: true },
+    mime: String,
+    data: Buffer,
+  },
+  { timestamps: true },
+);
+
 const aiUsageSchema = new Schema({ user: { type: Schema.Types.ObjectId, required: true }, day: String, count: { type: Number, default: 0 } });
 aiUsageSchema.index({ user: 1, day: 1 }, { unique: true });
 
@@ -117,3 +145,5 @@ export const Project = model('Project', projectSchema);
 export const Log = model('Log', logSchema);
 export const Image = model('Image', imageSchema);
 export const AiUsage = model('AiUsage', aiUsageSchema);
+export const IssueReport = model('IssueReport', issueReportSchema);
+export const ReportImage = model('ReportImage', reportImageSchema);

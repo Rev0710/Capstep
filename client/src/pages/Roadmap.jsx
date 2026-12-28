@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 import { api, niceDate, shrinkImage } from '../api.js';
 import AskGuide from '../components/AskGuide.jsx';
-import { Check, Circle, Field, Guide, Problem, useAction } from '../components/ui.jsx';
+import { Bar, Check, Circle, Field, Guide, Problem, useAction } from '../components/ui.jsx';
 import { pop } from '../motion.js';
 
 export default function Roadmap() {
@@ -14,15 +14,22 @@ export default function Roadmap() {
   const p = project.progress;
   return (
     <main className="page">
-      <h1>My roadmap</h1>
+      <div className="head"><div><p className="eyebrow">{p.doneTasks} of {p.totalTasks} tasks done</p><h1>My roadmap</h1></div></div>
+      <nav className="phase-strip" aria-label="Jump to a phase">{p.phases.map((x, i) => (
+        <a key={x.key} href={`#phase-${x.key}`} className={x.percent === 100 ? 'complete' : x.unlocked ? 'open' : 'locked'} onClick={(e) => { e.preventDefault(); document.getElementById(`phase-${x.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
+          <span className="n">{x.percent === 100 ? <Check size={18} /> : i + 1}</span><span className="t">{x.title}</span><span className="v">{x.percent}%</span>
+          <span className="mini" aria-hidden="true"><span style={{ width: `${x.percent}%` }} /></span>
+        </a>))}
+      </nav>
       <Guide id="roadmap" why="A big project feels lighter when there is only one phase to think about." steps={['Work from top to bottom. The next phase opens when 80% of the phase before it is finished.', 'Open a task to read what to do and what proof to show.', 'Add a note, a link or a screenshot, then finish the task.']} />
       <ol className="phases">
         {p.phases.map((phase, i) => (
-          <li key={phase.key} className={phase.percent === 100 ? 'complete' : phase.unlocked ? 'open' : 'locked'}>
+          <li key={phase.key} id={`phase-${phase.key}`} className={phase.percent === 100 ? 'complete' : phase.unlocked ? 'open' : 'locked'}>
             <span className="disc" aria-hidden="true">{i + 1}</span>
             <div>
-              <h2>{phase.title}</h2>
+              <div className="phase-title"><h2>{phase.title}</h2><span className={`badge ${phase.percent === 100 ? 'complete' : phase.unlocked ? 'open' : 'locked'}`}>{phase.percent === 100 ? 'Complete' : phase.unlocked ? 'In progress' : 'Locked'}</span></div>
               <p>{phase.about} <b>{phase.done} of {phase.total} done, {phase.points} of {phase.weight} points.</b></p>
+              <div className="phase-progress"><Bar percent={phase.percent} label={`${phase.title} progress`} /><b>{phase.percent}%</b></div>
               {!phase.unlocked && <p className="hint">Opens when 80% of “{p.phases[i - 1].title}” is finished. You can read the tasks now.</p>}
               <ul className="tasks">{project.tasks.filter((t) => t.phaseKey === phase.key).map((t) => <Task key={t._id} {...{ t, phase, project, setProject, reload }} open={open === t._id} toggle={() => setParams(open === t._id ? {} : { task: t._id }, { replace: true, preventScrollReset: true })} />)}</ul>
             </div>
@@ -41,7 +48,7 @@ function Task({ t, phase, project, setProject, reload, open, toggle }) {
   const state = { done: t.countedAnyway ? 'Done, AI suggested changes' : 'Done', needs_fix: 'Needs a fix', todo: `+${phase.perTask}%` }[t.status];
   return (
     <li id={`task-${t._id}`} className={`task ${open ? 'is-open' : ''}`}>
-      <button className="task-head" ref={mark} aria-expanded={open} onClick={toggle}>{t.status === 'done' ? <Check /> : <Circle alert={t.status === 'needs_fix'} />}<span>{t.title}</span><b>{state}</b></button>
+      <button className="task-head" ref={mark} aria-expanded={open} onClick={toggle}>{t.status === 'done' ? <Check /> : <Circle alert={t.status === 'needs_fix'} />}<span>{t.title}</span><b className={`state ${t.status}`}>{state}</b></button>
       {open && <TaskBody {...{ t, phase, project, setProject, reload }} />}
     </li>
   );

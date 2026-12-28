@@ -2,7 +2,9 @@ import { Router } from 'express';
 import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { User, Project, Log, Template, AiUsage } from '../models/index.js';
+import { User, Project, Log, Template, AiUsage, IssueReport } from '../models/index.js';
+import { showReport } from './reports.js';
+import { reportStatuses } from '../data/issues.js';
 import { HttpError, parse, checkId } from '../lib/http.js';
 import { getProgress } from '../lib/progress.js';
 
@@ -16,8 +18,41 @@ router.get('/overview', async (req, res) => {
     users, logs, projects: await Project.countDocuments(),
     average: rows.length ? Math.round(rows.reduce((s, r) => s + r.percent, 0) / rows.length) : 0,
     aiToday: usage.reduce((s, u) => s + u.count, 0),
+    openReports: await IssueReport.countDocuments({ status: { $ne: 'resolved' } }),
     rows,
   });
+});
+
+/* ---------- Technical reports ---------- */
+router.get('/reports', async (req, res) => {
+  const status = reportStatuses.includes(req.query.status) ? req.query.status : null;
+  const [reports, counts] = await Promise.all([
+    IssueReport.find(status ? { status } : {}).sort({ status: 1, createdAt: -1 }).limit(200).populate('owner', 'name email'),
+    IssueReport.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+  ]);
+  const count = Object.fromEntries(reportStatuses.map((s) => [s, counts.find((c) => c._id === s)?.n || 0]));
+  // Open first, then in progress, then resolved. Newest first inside each.
+  const order = { open: 0, in_progress: 1, resolved: 2 };
+  reports.sort((a, b) => order[a.status] - order[b.status] || b.createdAt - a.createdAt);
+  res.json({ reports: reports.map((r) => ({ ...showReport(r), from: r.owner ? { id: r.owner._id, name: r.owner.name, email: r.owner.email } : { name: 'Deleted user', email: '' } })), count });
+});
+
+router.patch('/reports/:id', async (req, res) => {
+  const data = parse(z.object({
+    status: z.enum(reportStatuses, 'Choose a status.'),
+    reply: z.string().trim().max(2000, 'The reply is too long. Use at most 2000 characters.'),
+  }).partial(), req.body);
+  const report = await IssueReport.findById(checkId(req.params.id)).populate('owner', 'name email');
+  if (!report) throw new HttpError(404, 'We could not find that report.');
+  if (data.status) report.status = data.status;
+  if (data.reply !== undefined && data.reply !== report.reply) {
+    report.reply = data.reply;
+    report.repliedBy = req.user.name;
+    report.repliedAt = new Date();
+    report.replySeen = !data.reply;
+  } else if (data.status) report.replySeen = false; // a new status is news for the student too
+  await report.save();
+  res.json({ report: { ...showReport(report), from: report.owner ? { id: report.owner._id, name: report.owner.name, email: report.owner.email } : { name: 'Deleted user', email: '' } } });
 });
 
 router.get('/users', async (req, res) => {

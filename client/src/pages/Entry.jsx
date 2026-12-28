@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { api } from '../api.js';
 import { useSession } from '../session.jsx';
-import { Check, Circle, Field, Loading, Logo, Problem, useAction, useTitle } from '../components/ui.jsx';
+import { Bar, Check, Circle, Field, Loading, Logo, Problem, Ring, useAction, useTitle } from '../components/ui.jsx';
 
 export const passwordRules = [
   ['8 to 64 characters', (p) => p.length >= 8 && p.length <= 64],
@@ -26,12 +26,45 @@ export function PasswordField({ label = 'Password', ...props }) {
   );
 }
 
-function Frame({ title, side, children }) {
+// A sample of the dashboard, so people see what Capstep does before they log in. The numbers are an example.
+function Preview() {
+  const phases = [['Plan', 15, 15], ['Design', 9, 15], ['Build', 0, 40]];
+  return (
+    <div className="preview">
+      <div className="preview-card" aria-hidden="true">
+        <p className="preview-tag">Example project</p>
+        <div className="preview-top"><Ring percent={42} size={96} /><div><b>Clinic booking</b><span>Web application, Agile</span></div></div>
+        <ul>{phases.map(([name, got, of]) => (
+          <li key={name} className={got === of ? 'done' : got ? 'now' : ''}>
+            {got === of ? <Check size={22} /> : <Circle size={22} />}
+            <span>{name}</span>
+            <Bar percent={Math.round((got / of) * 100)} label={name} />
+            <b>{got}/{of}</b>
+          </li>
+        ))}</ul>
+      </div>
+      <ul className="perks">
+        <li><Check size={24} /><span><b>A roadmap for your stack.</b> Tools and tasks for the project you chose.</span></li>
+        <li><Check size={24} /><span><b>Honest progress.</b> Every percent comes from a finished task with proof.</span></li>
+        <li><Check size={24} /><span><b>Ready for your pre-oral.</b> Export a PDF report for the panel.</span></li>
+      </ul>
+    </div>
+  );
+}
+
+export function Frame({ title, side, wide, children }) {
   useTitle(title);
   return (
     <div className="entry">
-      <aside><Link to="/" aria-label="Capstep home"><Logo size={40} /></Link><p>{side}</p></aside>
-      <main><h1>{title}</h1>{children}</main>
+      <aside>
+        <Link to="/" aria-label="Capstep home"><Logo size={40} /></Link>
+        <Preview />
+        <p className="entry-side">{side}</p>
+      </aside>
+      <main>
+        <div className={`entry-card${wide ? ' wide' : ''}`}><h1>{title}</h1>{children}</div>
+        <p className="entry-note">Your password is stored as a secure hash. <Link to="/privacy">Privacy notice</Link></p>
+      </main>
     </div>
   );
 }
@@ -98,7 +131,7 @@ export function Login() {
 
 export function Privacy() {
   return (
-    <Frame title="Privacy notice" side="We keep only what your roadmap and report need.">
+    <Frame title="Privacy notice" side="We keep only what your roadmap and report need." wide>
       <div className="prose">
         <h2>What we save</h2><p>Your name, email, project details, task proof, screenshots and daily log. Your password is saved only as a hash, so nobody can read it.</p>
         <h2>Why we save it</h2><p>To show your roadmap, compute your progress and make the report you export.</p>

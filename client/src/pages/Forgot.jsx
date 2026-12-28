@@ -2,14 +2,13 @@ import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useSession } from '../session.jsx';
-import { Field, Loading, Logo, Problem, useAction, useTitle } from '../components/ui.jsx';
-import { PasswordField, PasswordRules } from './Entry.jsx';
+import { Field, Loading, Problem, useAction } from '../components/ui.jsx';
+import { Frame, PasswordField, PasswordRules } from './Entry.jsx';
 
 const STEPS = ['Ask your admin', 'Type the code', 'New password'];
 
 // Forgot password: 1. ask the admin, 2. type the code from the admin, 3. choose a new password.
 export default function Forgot() {
-  useTitle('Forgot password');
   const { user, setUser } = useSession();
   const [step, setStep] = useState(0);
   const [done, setDone] = useState(false);
@@ -28,10 +27,7 @@ export default function Forgot() {
   const submit = (what) => (ev) => { ev.preventDefault(); run(what); };
   const email = <Field label="Gmail address" type="email" autoComplete="email" required placeholder="ana@gmail.com" value={f.email} onChange={set('email')} error={e.email} />;
   return (
-    <div className="entry">
-      <aside><Link to="/" aria-label="Capstep home"><Logo size={40} /></Link><p>No email needed. Your Capstep admin gives you a one-time code, and you choose a new password.</p></aside>
-      <main>
-        <h1>Forgot password</h1>
+    <Frame title="Forgot password" side="No email needed. Your Capstep admin gives you a one-time code, and you choose a new password.">
         <ol className="stepper" aria-label="Steps">{STEPS.map((s, i) => <li key={s} className={i === step ? 'now' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}><b>{i + 1}</b><span>{s}</span></li>)}</ol>
 
         {step === 0 && (sent ? (
@@ -73,7 +69,6 @@ export default function Forgot() {
         )}
 
         <p>Remembered it? <Link to="/login">Log in</Link></p>
-      </main>
-    </div>
+    </Frame>
   );
 }

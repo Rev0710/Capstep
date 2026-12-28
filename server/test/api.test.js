@@ -387,3 +387,76 @@ test('a reset code ends after 5 wrong tries, after 24 hours, or when the admin c
   assert.equal((await admin('GET', '/admin/users?q=tries@')).body.users[0].codeUntil, null);
   assert.equal((await admin('POST', `/admin/users/${(await User.findOne({ email: 'resetadmin2@gmail.com' }))._id}/reset`)).status, 400, 'not for your own account');
 });
+
+test('technical reports: a student sends one with screenshots, an admin replies and resolves it', async () => {
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
+  const [ana] = await signup('issue.ana@gmail.com');
+  const [ben] = await signup('issue.ben@gmail.com');
+  const [boss] = await signup('issue.admin@gmail.com');
+  await User.updateOne({ email: 'issue.admin@gmail.com' }, { role: 'admin' });
+
+  const list = await ana('GET', '/reports');
+  assert.equal(list.status, 200);
+  assert.ok(list.body.groups.some((g) => g.types.some((t) => t.key === 'change_email')));
+
+  // The form is checked: a known type, a title and enough detail.
+  assert.equal((await ana('POST', '/reports', { type: 'hack', subject: 'Help me', details: 'It does not work at all.' })).status, 400);
+  assert.equal((await ana('POST', '/reports', { type: 'download', subject: 'PDF', details: 'It does not work at all.' })).status, 400);
+  assert.equal((await ana('POST', '/reports', { type: 'download', subject: 'PDF stops', details: 'Broken' })).status, 400);
+  const made = await ana('POST', '/reports', { type: 'download', subject: 'PDF download stops', details: 'I press Download PDF and nothing happens.', page: '/app/p/1/report', status: 'resolved', owner: 'x' });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.report.status, 'open'); // a student cannot set the status
+  const id = made.body.report.id;
+
+  // Screenshots: real JPGs only, at most 3.
+  assert.equal((await ana('POST', `/reports/${id}/images`, Buffer.from('<svg onload=alert(1)>'), { 'Content-Type': 'image/jpeg' })).status, 400);
+  for (let i = 0; i < 3; i++) assert.equal((await ana('POST', `/reports/${id}/images`, jpg, { 'Content-Type': 'image/jpeg' })).status, 201);
+  assert.equal((await ana('POST', `/reports/${id}/images`, jpg, { 'Content-Type': 'image/jpeg' })).status, 400);
+  const [shot] = (await ana('GET', '/reports')).body.reports[0].images;
+
+  // Other students cannot see, change or delete it. The admin can see the picture.
+  assert.equal((await ben('GET', '/reports')).body.reports.length, 0);
+  assert.equal((await ben('GET', `/reports/${id}/images/${shot}`)).status, 404);
+  assert.equal((await ben('POST', `/reports/${id}/images`, jpg, { 'Content-Type': 'image/jpeg' })).status, 404);
+  assert.equal((await ben('DELETE', `/reports/${id}`)).status, 404);
+  assert.equal((await ben('GET', '/admin/reports')).status, 403);
+  assert.equal((await boss('GET', `/reports/${id}/images/${shot}`)).status, 200);
+  assert.equal((await ana('GET', `/reports/${id}/images/${shot}`)).status, 200);
+
+  // The admin sees it with the sender, replies and resolves it.
+  const inbox = await boss('GET', '/admin/reports');
+  assert.equal(inbox.body.count.open, 1);
+  assert.equal(inbox.body.reports[0].from.email, 'issue.ana@gmail.com');
+  assert.equal((await boss('GET', '/admin/overview')).body.openReports, 1);
+  assert.equal((await boss('PATCH', `/admin/reports/${id}`, { status: 'finished' })).status, 400);
+  const answered = await boss('PATCH', `/admin/reports/${id}`, { status: 'in_progress', reply: 'Thanks! Please try again in Chrome while we fix it.' });
+  assert.equal(answered.status, 200);
+  assert.equal(answered.body.report.repliedBy, 'Ana Cruz');
+
+  // The student sees the reply as unread until they open their reports.
+  assert.equal((await ana('GET', '/reports/unread')).body.unread, 1);
+  const mine = (await ana('GET', '/reports')).body.reports[0];
+  assert.equal(mine.status, 'in_progress');
+  assert.match(mine.reply, /Chrome/);
+  await ana('POST', '/reports/seen');
+  assert.equal((await ana('GET', '/reports/unread')).body.unread, 0);
+
+  // Once an admin started, the student cannot delete it or change its pictures.
+  assert.equal((await ana('DELETE', `/reports/${id}`)).status, 400);
+  assert.equal((await ana('DELETE', `/reports/${id}/images/${shot}`)).status, 400);
+  await boss('PATCH', `/admin/reports/${id}`, { status: 'resolved' });
+  assert.equal((await ana('POST', `/reports/${id}/images`, jpg, { 'Content-Type': 'image/jpeg' })).status, 400);
+  assert.equal((await boss('GET', '/admin/reports?status=resolved')).body.reports.length, 1);
+});
+
+test('a student can delete an open report, and has at most 5 waiting at once', async () => {
+  const [c] = await signup('issue.many@gmail.com');
+  const send = (n) => c('POST', '/reports', { type: 'bug', subject: `Broken button ${n}`, details: 'The save button does nothing when I press it.' });
+  const first = await send(1);
+  await c('POST', `/reports/${first.body.report.id}/images`, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]), { 'Content-Type': 'image/jpeg' });
+  assert.equal((await c('DELETE', `/reports/${first.body.report.id}`)).status, 200);
+  const { ReportImage } = await import('../src/models/index.js');
+  assert.equal(await ReportImage.countDocuments({ report: first.body.report.id }), 0);
+  for (let i = 0; i < 5; i++) assert.equal((await send(i + 2)).status, 201);
+  assert.equal((await send(9)).status, 400);
+});

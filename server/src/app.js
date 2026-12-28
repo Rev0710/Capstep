@@ -11,6 +11,7 @@ import auth from './routes/auth.js';
 import projects from './routes/projects.js';
 import templates from './routes/templates.js';
 import admin from './routes/admin.js';
+import reports from './routes/reports.js';
 
 export function createApp() {
   const app = express();
@@ -39,6 +40,7 @@ export function createApp() {
   app.use('/api/auth', auth);
   app.use('/api/templates', requireUser, templates);
   app.use('/api/projects', requireUser, projects);
+  app.use('/api/reports', requireUser, reports);
   app.use('/api/admin', requireUser, requireAdmin, admin);
 
   app.use((req, res) => res.status(404).json({ error: 'We could not find that.' }));

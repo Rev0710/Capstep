@@ -27,17 +27,17 @@ export default function Team() {
   const leaving = asking?.id === project.me.id;
   return (
     <main className="page">
-      <h1>Team</h1>
+      <div className="head"><div><p className="eyebrow">{project.people.length} of 10 people</p><h1>Team</h1></div></div>
       <Guide id="team" why="The report shows what each person finished, so everyone gets credit for their own work." steps={['The project owner creates a join code and sends it to the group chat.', 'Each teammate signs up in Capstep, then enters the code or opens the link.', 'Everyone works in the same roadmap. Capstep records who finished each task and who wrote each log.']} />
       <div className="columns">
-        <section>
+        <section className="panel">
           <h2>People ({project.people.length} of 10)</h2>
           <ul className="people">{project.people.map((p) => (
-            <li key={p.id}><div><b>{p.name}{p.id === project.me.id && ' (you)'}</b><p className="hint">{p.role === 'owner' ? 'Project owner' : `Joined ${niceDate(p.joinedAt)}`}</p></div>
+            <li key={p.id}><span className="avatar" aria-hidden="true">{p.name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span><div><b>{p.name}{p.id === project.me.id && ' (you)'}</b><p className="hint">{p.role === 'owner' ? 'Started the project' : `Joined ${niceDate(p.joinedAt)}`}</p></div><span className={`badge ${p.role === 'owner' ? 'complete' : 'locked'}`}>{p.role === 'owner' ? 'Owner' : 'Member'}</span>
               {p.role !== 'owner' && (owner || p.id === project.me.id) && <button className="link" onClick={() => { setError(null); setAsking(p); }}>{p.id === project.me.id ? 'Leave project' : 'Remove'}</button>}
             </li>))}</ul>
         </section>
-        <section>
+        <section className="panel">
           <h2>Invite teammates</h2>
           {!asking && <Problem>{error?.message}</Problem>}
           {!owner && <p>Only the project owner, {project.people[0].name}, can share the join code.</p>}

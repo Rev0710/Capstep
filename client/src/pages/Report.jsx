@@ -25,14 +25,22 @@ export default function Report() {
     if (what === 'pdf') await download(`/projects/${project._id}/report.pdf?${query}`, `${slug}-pre-oral-report.pdf`, 'application/pdf');
     if (what === 'csv') await download(`/projects/${project._id}/report.csv?${query}`, `${slug}-daily-log.csv`, 'text/csv');
   });
+  const checks = [
+    ['A summary in your own words', !!(summary || '').trim()],
+    ['Adviser, school and pre-oral date', !!(project.adviser && project.school && project.preOralDate)],
+    ['At least one finished task', project.progress.doneTasks > 0],
+    ['Daily logs to show your work', (r?.logs.length || 0) > 0],
+  ];
+  const ready = checks.filter(([, ok]) => ok).length;
   const missing = [!project.adviser && 'adviser', !project.school && 'school', !project.preOralDate && 'pre-oral date'].filter(Boolean);
   return (
     <main className="page">
-      <h1>Pre-oral report</h1>
+      <div className="head"><div><p className="eyebrow">{ready} of {checks.length} ready</p><h1>Pre-oral report</h1></div></div>
       <Guide id="report" why="The panel wants to see real progress. This report uses only the records you saved." steps={['Write a short summary in your own words.', 'Choose the dates for the daily log, or leave them empty to include everything.', 'Check the preview, then download the PDF for your panel.']} />
       <div className="columns report-page">
-        <section className="report-tools">
+        <section className="report-tools panel">
           <h2>Prepare it</h2>
+          <ul className="checklist" aria-label="Report checklist">{checks.map(([t, ok]) => <li key={t} className={ok ? 'ok' : ''}>{ok ? <Check size={20} /> : <Circle size={20} />}<span>{t}</span></li>)}</ul>
           {missing.length > 0 && <p>Your report has no {missing.join(', ').replace(/, ([^,]*)$/, ' or $1')} yet. <Link to="../details">Add details</Link></p>}
           <Field label="What we did for this pre-oral" area rows="7" maxLength="3000" value={summary} onChange={(e) => setSummary(e.target.value)} hint="What did you finish, what was difficult and what comes next?" />
           <div className="two"><Field label="Log from" type="date" value={range.from} max={range.to || undefined} onChange={(e) => setRange({ ...range, from: e.target.value })} /><Field label="Log until" type="date" value={range.to} min={range.from || undefined} onChange={(e) => setRange({ ...range, to: e.target.value })} /></div>

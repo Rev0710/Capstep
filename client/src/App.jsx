@@ -20,6 +20,7 @@ const Details = lazy(() => import('./pages/Details.jsx'));
 const Account = lazy(() => import('./pages/Account.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
 const Forgot = lazy(() => import('./pages/Forgot.jsx'));
+const Help = lazy(() => import('./pages/Help.jsx'));
 
 function Private({ admin }) {
   const { user, offline, retry } = useSession();
@@ -57,6 +58,7 @@ export default function App() {
               <Route path="details" element={<Details />} />
             </Route>
             <Route path="/account" element={<Account />} />
+            <Route path="/help" element={<Help />} />
             <Route element={<Private admin />}><Route path="/admin/:tab?" element={<Admin />} /></Route>
           </Route>
         </Route>

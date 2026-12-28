@@ -6,8 +6,8 @@ export const calm = () => typeof matchMedia === 'function' && matchMedia('(prefe
 
 // Parts that fade and slide in when they first appear on the screen.
 const ENTER = [
-  '.page > *', '.entry main > *', '.hero > *', '.landing section > *', '.anim-in',
-  '.projects > li', '.tools > section', '.phases > li', '.stats > div', '.people li', '.requests li', '.logs li',
+  '.page > *', '.entry main > *', '.preview-card', '.perks li', '.hero > *', '.landing section > *', '.anim-in',
+  '.projects > li', '.tools > section', '.phases > li', '.stats > div', '.kpis li', '.report-card', '.phase-strip a', '.log-card', '.panel', '.activity li', '.people li', '.requests li', '.logs li',
 ].join(',');
 const seen = new WeakSet();
 

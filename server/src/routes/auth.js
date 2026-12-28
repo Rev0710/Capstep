@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { User, Project, Log, Image, AiUsage } from '../models/index.js';
+import { User, Project, Log, Image, AiUsage, IssueReport, ReportImage } from '../models/index.js';
 import { HttpError, parse } from '../lib/http.js';
 import { startSession, endSession, requireUser, publicUser } from '../lib/auth.js';
 
@@ -166,7 +166,7 @@ router.post('/delete', requireUser, byUser, async (req, res) => {
     project.members = others;
     await project.save();
   }
-  await AiUsage.deleteMany({ user: owner });
+  await Promise.all([AiUsage.deleteMany({ user: owner }), IssueReport.deleteMany({ owner }), ReportImage.deleteMany({ owner })]);
   await User.deleteOne({ _id: owner });
   endSession(res);
   res.json({ ok: true });

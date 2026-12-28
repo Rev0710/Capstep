@@ -2,20 +2,32 @@ import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { api, niceDate, today } from '../api.js';
 import AskGuide from '../components/AskGuide.jsx';
-import { Bar, Guide, Problem, Ring } from '../components/ui.jsx';
+import { Bar, Check, Guide, Problem, Ring } from '../components/ui.jsx';
 
-const daysUntil = (d) => Math.round((Date.parse(d) - Date.parse(today())) / 86_400_000);
+const DAY = 86_400_000;
+const daysUntil = (d) => Math.round((Date.parse(d) - Date.parse(today())) / DAY);
+const shortDate = (d) => new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 export default function Dashboard() {
   const { project } = useOutletContext();
   const p = project.progress;
   const next = project.tasks.find((t) => t._id === p.nextTaskId);
+  const team = project.people.length > 1;
   const [logs, setLogs] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { api.get(`/projects/${project._id}/logs`).then((r) => setLogs(r.logs)).catch((e) => setError(e.message)); }, [project._id]);
 
-  const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(today()) - (6 - i) * 86_400_000).toISOString().slice(0, 10));
+  const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(today()) - (6 - i) * DAY).toLocaleDateString('en-CA'));
+  const logged = days.filter((d) => logs?.some((l) => l.date === d)).length;
+  const hours = logs ? logs.reduce((s, l) => s + (l.hours || 0), 0) : null;
   const left = project.preOralDate ? daysUntil(project.preOralDate) : null;
+
+  // The latest finished tasks and logs, newest first.
+  const activity = [
+    ...project.tasks.filter((t) => t.status === 'done' && t.completedAt).map((t) => ({ key: `t${t._id}`, at: t.completedAt, kind: 'task', who: t.completedByName, text: t.title })),
+    ...(logs || []).map((l) => ({ key: `l${l._id}`, at: l.date, kind: 'log', who: l.mine ? 'You' : l.by, text: l.done })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 6);
+
   return (
     <main className="page">
       <section className="summary">
@@ -26,23 +38,44 @@ export default function Dashboard() {
           {next ? <><p className="next"><b>{next.status === 'needs_fix' ? 'Fix next:' : 'Next step:'}</b> {next.title}</p><Link className="btn" to={`roadmap?task=${next._id}`}>Open this step</Link></> : <Link className="btn" to="report">Open the panel report</Link>}
         </div>
       </section>
+
+      <ul className="kpis" aria-label="Project numbers">
+        <li><span>Tasks done</span><b>{p.doneTasks}<small> / {p.totalTasks}</small></b></li>
+        <li><span>Hours logged</span><b>{hours ?? '–'}<small> h</small></b></li>
+        <li><span>Logs this week</span><b>{logs ? logged : '–'}<small> / 7 days</small></b></li>
+        {left !== null && left >= 0 ? <li className={left <= 14 ? 'soon' : ''}><span>Until pre-oral</span><b>{left}<small> {left === 1 ? 'day' : 'days'}</small></b></li>
+          : <li><span>Team</span><b>{project.people.length}<small> {project.people.length === 1 ? 'person' : 'people'}</small></b></li>}
+      </ul>
+
       <Guide id="dashboard" why="You always know where you stand, and you can show honest progress to your adviser." steps={['The circle shows how much of the whole project is finished.', 'Open your next step and work on it.', 'Before you close your laptop, write what you did in the daily log.']} />
-      <div className="columns">
-        <section>
-          <h2>Progress by phase</h2>
-          <ul className="phase-bars">{p.phases.map((x) => <li key={x.key}><span>{x.title}</span><Bar percent={x.percent} label={x.title} /><b>{x.percent}%</b></li>)}</ul>
+
+      <div className="dash-grid">
+        <section className="panel">
+          <div className="panel-head"><h2>Progress by phase</h2><Link to="roadmap">Open roadmap</Link></div>
+          <ul className="phase-bars">{p.phases.map((x) => <li key={x.key} className={x.percent === 100 ? 'full' : ''}><span>{x.title}<small>{x.done} of {x.total} tasks</small></span><Bar percent={x.percent} label={x.title} /><b>{x.percent}%</b></li>)}</ul>
           <details className="math"><summary>How the {p.percent}% is computed</summary>
             <p>Each phase has a weight. Every finished task earns an equal part of that weight. The points are added and rounded down.</p>
             <table><thead><tr><th scope="col">Phase</th><th scope="col">Tasks</th><th scope="col">Points</th></tr></thead><tbody>{p.phases.map((x) => <tr key={x.key}><th scope="row">{x.title}</th><td>{x.done} of {x.total}</td><td>{x.points} of {x.weight}</td></tr>)}</tbody><tfoot><tr><th scope="row">Total</th><td>{p.doneTasks} of {p.totalTasks}</td><td>{p.exact} of 100</td></tr></tfoot></table>
           </details>
         </section>
-        <section>
-          <h2>Last 7 days</h2>
+        <section className="panel">
+          <div className="panel-head"><h2>Last 7 days</h2><Link to="daily">All logs</Link></div>
           <Problem>{error}</Problem>
-          <ul className="week">{days.map((d) => { const on = logs?.some((l) => l.date === d); return <li key={d} className={on ? 'on' : ''}><span aria-hidden="true">{new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { weekday: 'narrow' })}</span><span className="sr">{niceDate(d)}: {on ? 'log saved' : 'no log'}</span></li>; })}</ul>
+          <ul className="week">{days.map((d) => { const on = logs?.some((l) => l.date === d); const dt = new Date(`${d}T00:00:00`); return <li key={d} className={`${on ? 'on' : ''}${d === today() ? ' today' : ''}`}><span aria-hidden="true">{dt.toLocaleDateString('en-US', { weekday: 'short' })}</span><b aria-hidden="true">{dt.getDate()}</b><span className="sr">{niceDate(d)}: {on ? 'log saved' : 'no log'}</span></li>; })}</ul>
           <p>{logs?.some((l) => l.mine && l.date === today()) ? 'You already wrote today’s log. Nice work.' : 'You have no log for today yet.'}</p>
           <Link className="btn line" to="daily">Write a daily log</Link>
           <div className="gap"><AskGuide project={project} /></div>
+        </section>
+        <section className="panel wide">
+          <div className="panel-head"><h2>Recent activity</h2>{team && <Link to="team">Team ({project.people.length})</Link>}</div>
+          {logs && activity.length === 0 && <p className="hint">Finished tasks and daily logs will show here.</p>}
+          <ul className="activity">{activity.map((a) => (
+            <li key={a.key} className={`act-${a.kind}`}>
+              <span className="dot" aria-hidden="true">{a.kind === 'task' ? <Check size={20} /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" /></svg>}</span>
+              <div><p><b>{a.kind === 'task' ? 'Finished a task' : 'Wrote a daily log'}</b>{team && a.who && <> · {a.who}</>}</p><p className="text">{a.text}</p></div>
+              <time dateTime={a.at}>{shortDate(a.at)}</time>
+            </li>
+          ))}</ul>
         </section>
       </div>
     </main>

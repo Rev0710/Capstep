@@ -1,0 +1,100 @@
+import { useEffect, useId, useRef, useState } from 'react';
+
+export function Logo({ size = 32, word = true, onLight = false }) {
+  return (
+    <span className="logo">
+      <svg width={size} height={size} viewBox="16 20 224 212" aria-hidden="true">
+        <path d="M128 28L232 80L128 132L24 80Z" fill="var(--amber)" />
+        <path d="M84 124L128 146L172 124V152H196V188H220V224H36V188H60V152H84Z" fill={onLight ? 'var(--navy)' : 'var(--light)'} />
+      </svg>
+      {word && <span>Capstep</span>}
+    </span>
+  );
+}
+
+export const Check = ({ size = 26 }) => (
+  <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="13" fill="var(--amber)" /><path d="M7.5 13.5l4 4 7-8" fill="none" stroke="var(--navy)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+);
+export const Circle = ({ size = 26, alert }) => (
+  <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.5" fill="none" stroke="currentColor" strokeWidth="2.5" />{alert && <path d="M13 7v7M13 18v.5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />}</svg>
+);
+
+export function Ring({ percent, size = 148 }) {
+  const r = 62;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg className="ring" width={size} height={size} viewBox="0 0 148 148" role="img" aria-label={`${percent} percent complete`}>
+      <circle cx="74" cy="74" r={r} fill="none" stroke="var(--ring-rest, var(--light))" strokeWidth="20" />
+      <circle cx="74" cy="74" r={r} fill="none" stroke="var(--amber)" strokeWidth="20" strokeDasharray={`${(c * percent) / 100} ${c}`} transform="rotate(-90 74 74)" />
+      <text x="74" y="74" textAnchor="middle" dominantBaseline="central" fill="currentColor">{percent}%</text>
+    </svg>
+  );
+}
+
+export const Bar = ({ percent, label }) => (
+  <div className="bar" role="progressbar" aria-label={label} aria-valuenow={percent} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${percent}%` }} /></div>
+);
+
+export const Problem = ({ children, onRetry, retryLabel = 'Try again' }) =>
+  children ? (
+    <div className="problem" role="alert"><Circle alert size={24} /><span>{children}</span>{onRetry && <button className="btn line small" onClick={onRetry}>{retryLabel}</button>}</div>
+  ) : null;
+
+// A pop-up that asks before something important happens. Esc closes it.
+export function Confirm({ title, children, yes, no = 'Cancel', busy, error, onYes, onClose }) {
+  const box = useRef(null);
+  const id = useId();
+  useEffect(() => { box.current.showModal(); }, []);
+  return (
+    <dialog ref={box} className="confirm" aria-labelledby={id} onClose={onClose} onCancel={(e) => { if (busy) e.preventDefault(); }}>
+      <h2 id={id}>{title}</h2>
+      <p>{children}</p>
+      <Problem>{error}</Problem>
+      <div className="row"><button className="btn line" autoFocus disabled={busy} onClick={() => box.current.close()}>{no}</button><button className="btn" disabled={busy} onClick={onYes}>{busy ? 'Please wait…' : yes}</button></div>
+    </dialog>
+  );
+}
+
+export const Loading = () => <p className="loading" role="status">Loading…</p>;
+
+export function Field({ label, hint, error, area, children, ...props }) {
+  const id = useId();
+  const described = [hint && `${id}h`, error && `${id}e`].filter(Boolean).join(' ') || undefined;
+  const shared = { id, 'aria-describedby': described, 'aria-invalid': error ? true : undefined, ...props };
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {hint && <p className="hint" id={`${id}h`}>{hint}</p>}
+      {children ? <select {...shared}>{children}</select> : area ? <textarea rows="4" {...shared} /> : <input {...shared} />}
+      {error && <p className="field-error" id={`${id}e`}>{error}</p>}
+    </div>
+  );
+}
+
+// The steps guide that appears on every feature. It opens on the first visit only.
+export function Guide({ id, title = 'How this page works', why, steps }) {
+  const key = `capstep-guide-${id}`;
+  const [open, setOpen] = useState(() => { try { return !localStorage.getItem(key); } catch { return true; } });
+  useEffect(() => { try { localStorage.setItem(key, 'seen'); } catch { /* private mode */ } }, [key]);
+  return (
+    <details className="guide" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{title}</summary>
+      <ol>{steps.map((s) => <li key={s}>{s}</li>)}</ol>
+      {why && <p><b>Why it matters:</b> {why}</p>}
+    </details>
+  );
+}
+
+// Runs an action once at a time and keeps its error message.
+export function useAction(fn) {
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState(null);
+  const run = async (...args) => {
+    const name = typeof args[0] === 'string' ? args[0] : 'busy';
+    setBusy(name);
+    setError(null);
+    try { return await fn(...args); } catch (e) { setError(e); } finally { setBusy(''); }
+  };
+  return { run, busy, error, setError };
+}
+export const useTitle = (t) => useEffect(() => { document.title = t ? `${t} | Capstep` : 'Capstep'; }, [t]);

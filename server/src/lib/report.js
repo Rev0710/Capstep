@@ -1,0 +1,234 @@
+// Builds the pre-oral report as data, a PDF and a CSV file.
+import PDFDocument from 'pdfkit';
+import { fileURLToPath } from 'node:url';
+import { Log, Image, User } from '../models/index.js';
+import { getProgress } from './progress.js';
+import { methods } from '../data/templates.js';
+
+const asset = (name) => fileURLToPath(new URL(`../../assets/${name}`, import.meta.url));
+const NAVY = '#12203a';
+const AMBER = '#f2a516';
+const LIGHT = '#f7f8fa';
+const LINE = '#d0d3d9';
+
+const longDate = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' }) : '');
+export const fileName = (p) => p.title.normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 50) || 'project';
+
+// Looks up names once. A person who deleted their account has no name anymore.
+export async function namesOf(ids) {
+  const wanted = [...new Set(ids.filter(Boolean).map(String))];
+  const map = new Map((await User.find({ _id: { $in: wanted } }).select('name')).map((u) => [String(u._id), u.name]));
+  return (id) => map.get(String(id)) || 'Former member';
+}
+
+export async function buildReport(project, { from, to, today }) {
+  const date = {};
+  if (from) date.$gte = from;
+  if (to) date.$lte = to;
+  const logs = await Log.find({ project: project._id, ...(from || to ? { date } : {}) }).sort('date createdAt').lean();
+  const progress = getProgress(project);
+  const team = [project.owner, ...project.members.map((m) => m.user)];
+  const names = await namesOf([...team, ...logs.map((l) => l.owner), ...project.tasks.map((t) => t.completedBy)]);
+  // Everyone in the team now, plus anyone who left but did some of the work.
+  const everyone = [...new Set([...team, ...logs.map((l) => l.owner), ...project.tasks.map((t) => t.completedBy)].filter(Boolean).map(String))];
+  const titleOf = (id) => project.tasks.find((t) => String(t._id) === String(id))?.title || '';
+  const shape = (t) => ({ id: t._id, title: t.title, note: t.note, links: t.links, images: t.images, completedAt: t.completedAt, completedBy: t.completedBy && everyone.length > 1 ? names(t.completedBy) : '', countedAnyway: t.countedAnyway, review: t.review?.verdict ? { verdict: t.review.verdict, feedback: t.review.feedback } : null });
+
+  return {
+    title: project.title, description: project.description, type: project.typeTitle, installable: project.installable,
+    method: methods.find((m) => m.key === project.method)?.title || project.method,
+    team: project.team.length ? project.team : team.map(names), adviser: project.adviser, school: project.school, preOralDate: project.preOralDate, summary: project.panelSummary,
+    from, to, preparedOn: today || new Date().toISOString().slice(0, 10),
+    progress,
+    phases: progress.phases.map((p) => {
+      const tasks = project.tasks.filter((t) => t.phaseKey === p.key);
+      return { ...p, finished: tasks.filter((t) => t.status === 'done').map(shape), remaining: tasks.filter((t) => t.status !== 'done').map((t) => ({ id: t._id, title: t.title, needsFix: t.status === 'needs_fix' })) };
+    }),
+    logs: logs.map(({ owner, ...l }) => ({ ...l, task: titleOf(l.task), by: names(owner) })),
+    contributions: everyone.length < 2 ? [] : everyone.map((id) => {
+      const own = logs.filter((l) => String(l.owner) === id);
+      return { name: names(id), tasks: project.tasks.filter((t) => t.status === 'done' && String(t.completedBy) === id).length, entries: own.length, hours: Math.round(own.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10 };
+    }),
+    totals: { hours: Math.round(logs.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10, days: new Set(logs.map((l) => l.date)).size },
+    tools: project.tools.map((t) => ({ part: t.part, name: t.name, why: t.why })),
+  };
+}
+
+export function reviewLabel(task) {
+  if (task.countedAnyway) return 'Counted by the student. The AI guide suggested changes.';
+  if (task.review?.verdict === 'looks_good') return 'Checked by the AI guide.';
+  return 'Reported by the student. Not checked by AI.';
+}
+
+export function logCsv(report) {
+  // A cell that starts with = + - or @ can run as a formula in Excel, so add a quote mark first.
+  const cell = (v) => {
+    let s = String(v ?? '');
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const rows = [['Date', 'Written by', 'What was done', 'Related task', 'Problem', 'Next step', 'Hours'], ...report.logs.map((l) => [l.date, l.by, l.done, l.task, l.problem, l.next, l.hours])];
+  return `\uFEFF${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
+}
+
+export async function reportPdf(r, project, studentName) {
+  const ids = r.phases.flatMap((p) => p.finished.flatMap((t) => t.images));
+  const pictures = new Map((await Image.find({ _id: { $in: ids }, project: project._id })).map((i) => [String(i._id), i.data]));
+
+  const M = 54;
+  const doc = new PDFDocument({ size: 'A4', margins: { top: M, bottom: 64, left: M, right: M }, bufferPages: true, info: { Title: `${r.title}: pre-oral progress report`, Author: r.team.join(', ') || studentName, Creator: 'Capstep' } });
+  const chunks = [];
+  const finished = new Promise((resolve, reject) => {
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+  });
+  doc.registerFont('body', asset('Archivo-Regular.ttf'));
+  doc.registerFont('bold', asset('Archivo-Bold.ttf'));
+  const W = doc.page.width - M * 2;
+  const bottom = () => doc.page.height - 64;
+  const room = (h) => { if (doc.y + h > bottom()) doc.addPage(); };
+  const say = (s, { font = 'body', size = 10.5, color = NAVY, gap = 4, x = M, width = W } = {}) => {
+    doc.font(font).fontSize(size).fillColor(color).text(s, x, doc.y, { width, lineGap: 2.5 });
+    doc.y += gap;
+  };
+  const heading = (s) => { room(90); doc.y += 16; say(s, { font: 'bold', size: 16, gap: 8 }); };
+
+  // Cover band
+  doc.rect(0, 0, doc.page.width, 214).fill(NAVY);
+  doc.save().translate(M - 3, 34).scale(0.14);
+  doc.path('M128 28L232 80L128 132L24 80Z').fill(AMBER);
+  doc.path('M84 124L128 146L172 124V152H196V188H220V224H36V188H60V152H84Z').fill(LIGHT);
+  doc.restore();
+  doc.font('bold').fontSize(14).fillColor(LIGHT).text('Capstep', M + 40, 44);
+  doc.font('body').fontSize(11).fillColor(LIGHT).text('Pre-oral progress report', M, 47, { width: W, align: 'right' });
+  let size = 25;
+  doc.font('bold');
+  while (size > 14 && doc.fontSize(size).heightOfString(r.title, { width: W - 130 }) > 72) size -= 1;
+  doc.fillColor(LIGHT).text(r.title, M, 96, { width: W - 130 });
+  doc.font('body').fontSize(11).text(`${r.type}${r.installable ? ', installable' : ''}. Development model: ${r.method}.`, M, 182, { width: W - 130 });
+  doc.font('bold').fontSize(46).fillColor(AMBER).text(`${r.progress.percent}%`, M, 110, { width: W, align: 'right' });
+  doc.font('body').fontSize(11).fillColor(LIGHT).text('complete', M, 162, { width: W, align: 'right' });
+  doc.y = 236;
+
+  for (const [k, v] of [['Researchers', r.team.join(', ') || studentName], ['Adviser', r.adviser], ['School', r.school], ['Pre-oral date', longDate(r.preOralDate)], ['Report date', longDate(r.preparedOn)]]) {
+    if (!v) continue;
+    room(20);
+    const y = doc.y;
+    doc.font('bold').fontSize(10.5).fillColor(NAVY).text(k, M, y, { width: 100 });
+    doc.font('body').text(v, M + 110, y, { width: W - 110 });
+    doc.y += 5;
+  }
+
+  if (r.description) { heading('About the study'); say(r.description); }
+  if (r.summary) { heading('What we did'); say(r.summary); }
+
+  heading('Progress by phase');
+  say(`${r.progress.doneTasks} of ${r.progress.totalTasks} tasks are finished. Each phase has a weight. Finished tasks earn an equal part of that weight, and the points add up to the percentage.`, { gap: 10 });
+  const cols = [M + 8, M + 175, M + 345, M + 415];
+  const row = (cells, font, y) => cells.forEach((c, i) => { if (c !== null) doc.font(font).fontSize(10).fillColor(NAVY).text(c, cols[i], y, { width: i === 0 ? 162 : i === 1 ? 165 : i === 2 ? 60 : W - 423, align: i > 1 ? 'right' : 'left' }); });
+  room(40);
+  row(['Phase', 'Finished', 'Weight', 'Points'], 'bold', doc.y);
+  doc.y += 4;
+  for (const p of r.phases) {
+    room(26);
+    const y = doc.y;
+    doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.7).strokeColor(LINE).stroke();
+    row([p.title, null, String(p.weight), String(p.points)], 'body', y + 7);
+    doc.roundedRect(cols[1], y + 9, 110, 8, 4).fill(LINE);
+    if (p.percent) doc.roundedRect(cols[1], y + 9, Math.max(8, 1.1 * p.percent), 8, 4).fill(AMBER);
+    doc.font('body').fontSize(10).fillColor(NAVY).text(`${p.percent}%`, cols[1] + 118, y + 7, { width: 50 });
+    doc.y = y + 25;
+  }
+  room(28);
+  const totalY = doc.y;
+  doc.rect(M, totalY, W, 24).fill(AMBER);
+  row(['Total', null, '100', String(r.progress.exact)], 'bold', totalY + 7);
+  doc.y = totalY + 32;
+
+  if (r.contributions.length) {
+    heading('Team contribution');
+    say('Counted from the tasks each person finished and the daily logs they wrote.', { gap: 8 });
+    const at = [M, M + 235, M + 325, M + 415];
+    const line = (cells, font, y) => cells.forEach((c, i) => doc.font(font).fontSize(10).fillColor(NAVY).text(c, at[i], y, { width: i ? 72 : 225, align: i ? 'right' : 'left' }));
+    room(24 + r.contributions.length * 24);
+    line(['Name', 'Tasks', 'Logs', 'Hours'], 'bold', doc.y);
+    doc.y += 4;
+    for (const c of r.contributions) {
+      room(30);
+      const y = doc.y;
+      doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.7).strokeColor(LINE).stroke();
+      doc.y = y + 7;
+      line(['', c.tasks, c.entries, c.hours].map(String), 'body', y + 7);
+      doc.text(c.name, M, y + 7, { width: 225 }); // last, because a long name can wrap
+      doc.y += 7;
+    }
+  }
+
+  room(200); // keep this heading together with the first task
+  heading('Finished work and proof');
+  if (!r.progress.doneTasks) say('No finished tasks yet.');
+  for (const p of r.phases.filter((x) => x.finished.length)) {
+    room(70);
+    doc.y += 6;
+    say(p.title, { font: 'bold', size: 13, gap: 6 });
+    for (const t of p.finished) {
+      room(56);
+      say(t.title, { font: 'bold', size: 11, gap: 1 });
+      say(`${t.completedAt ? `Finished ${t.completedAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' })}${t.completedBy ? ` by ${t.completedBy}` : ''}. ` : ''}${reviewLabel(t)}`, { size: 9.5, gap: 3 });
+      if (t.note) say(t.note, { gap: 3 });
+      for (const l of t.links) { doc.font('body').fontSize(10).fillColor(NAVY).text(l, M, doc.y, { width: W, link: l, underline: true }); doc.y += 3; }
+      const shots = t.images.map((i) => pictures.get(String(i))).filter(Boolean);
+      if (shots.length) {
+        const w = (W - 20) / 3;
+        room(150);
+        const y = doc.y + 4;
+        let used = 0;
+        shots.forEach((data, i) => {
+          // A damaged picture should not stop the whole report.
+          try { doc.image(data, M + i * (w + 10), y, { fit: [w, 135] }); used = 140; } catch { /* skip it */ }
+        });
+        doc.y = y + used;
+      }
+      doc.y += 9;
+    }
+  }
+
+  heading('Daily work log');
+  say(`${r.logs.length} ${r.logs.length === 1 ? 'entry' : 'entries'} on ${r.totals.days} ${r.totals.days === 1 ? 'day' : 'days'}, ${r.totals.hours} hours in total${r.from || r.to ? ` (${r.from ? `from ${longDate(r.from)}` : 'from the start'}${r.to ? ` to ${longDate(r.to)}` : ''})` : ''}.`, { gap: 8 });
+  for (const l of r.logs) {
+    room(48);
+    say(`${longDate(l.date)}${l.hours ? `, ${l.hours} ${l.hours === 1 ? 'hour' : 'hours'}` : ''}${r.contributions.length ? `, ${l.by}` : ''}`, { font: 'bold', gap: 1 });
+    if (l.task) say(`Task: ${l.task}`, { size: 9.5, gap: 1 });
+    say(l.done, { gap: 1 });
+    if (l.problem) say(`Problem: ${l.problem}`, { gap: 1 });
+    if (l.next) say(`Next: ${l.next}`, { gap: 1 });
+    doc.y += 8;
+  }
+
+  heading('Work that remains');
+  const left = r.phases.filter((p) => p.remaining.length);
+  if (!left.length) say('All tasks are finished.');
+  for (const p of left) { room(40); say(p.title, { font: 'bold', gap: 1 }); say(p.remaining.map((t) => `${t.title}${t.needsFix ? ' (needs a fix)' : ''}`).join(', ') + '.', { gap: 7 }); }
+
+  heading('Planned tools');
+  say([...new Set(r.tools.map((t) => t.name))].join(', ') + '.');
+
+  room(90);
+  doc.y += 44;
+  const y = doc.y;
+  const half = (W - 40) / 2;
+  [['Prepared by', M], ['Reviewed by the adviser', M + half + 40]].forEach(([label, x]) => {
+    doc.moveTo(x, y).lineTo(x + half, y).lineWidth(0.8).strokeColor(NAVY).stroke();
+    doc.font('body').fontSize(10).fillColor(NAVY).text(label, x, y + 6, { width: half });
+  });
+
+  const pages = doc.bufferedPageRange();
+  for (let i = 0; i < pages.count; i++) {
+    doc.switchToPage(i);
+    doc.page.margins.bottom = 0; // lets us write in the footer without a new page
+    doc.font('body').fontSize(9).fillColor(NAVY).text(`Made with Capstep from the students' own records. Page ${i + 1} of ${pages.count}`, M, doc.page.height - 40, { width: W, align: 'center', lineBreak: false });
+  }
+  doc.end();
+  return finished;
+}

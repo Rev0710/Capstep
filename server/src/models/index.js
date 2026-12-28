@@ -1,0 +1,114 @@
+import mongoose from 'mongoose';
+const { Schema, model } = mongoose;
+
+const userSchema = new Schema(
+  {
+    name: { type: String, required: true },
+    email: { type: String, required: true, unique: true, lowercase: true },
+    passwordHash: { type: String, required: true, select: false },
+    role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    active: { type: Boolean, default: true },
+    // Goes up when the password changes, which signs out every other device.
+    tokenVersion: { type: Number, default: 0 },
+    consentAt: Date,
+  },
+  { timestamps: true },
+);
+
+// A roadmap template. Admins edit these. New projects copy them.
+const taskFields = { key: String, title: String, how: String, proof: String };
+const phaseFields = { key: String, title: String, about: String, weight: Number };
+const templateSchema = new Schema(
+  {
+    type: { type: String, unique: true, required: true },
+    title: String,
+    about: String,
+    example: String,
+    order: Number,
+    installQuestion: { type: Boolean, default: false },
+    phases: [new Schema({ ...phaseFields, tasks: [new Schema(taskFields, { _id: false })] }, { _id: false })],
+    tools: [
+      new Schema(
+        { part: String, name: String, why: String, learnUrl: String, only: { type: String, enum: ['all', 'installable', 'browser'], default: 'all' } },
+        { _id: false },
+      ),
+    ],
+  },
+  { timestamps: true },
+);
+
+const projectTask = new Schema({
+  ...taskFields,
+  phaseKey: String,
+  status: { type: String, enum: ['todo', 'done', 'needs_fix'], default: 'todo' },
+  note: { type: String, default: '' },
+  links: [String],
+  images: [{ type: Schema.Types.ObjectId, ref: 'Image' }],
+  completedAt: Date,
+  completedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  // Goes up with every change, so teammates cannot overwrite each other by accident.
+  rev: { type: Number, default: 0 },
+  // What the AI guide said, and whether the student counted the task anyway.
+  review: { verdict: String, feedback: String, question: String, study: [String], at: Date },
+  countedAnyway: { type: Boolean, default: false },
+});
+
+const projectSchema = new Schema(
+  {
+    owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    // Teammates who joined with the code. The owner is not in this list.
+    members: [new Schema({ user: { type: Schema.Types.ObjectId, ref: 'User' }, joinedAt: Date }, { _id: false })],
+    joinCode: { type: String, default: '', index: true },
+    title: { type: String, required: true },
+    description: { type: String, default: '' },
+    type: { type: String, required: true },
+    typeTitle: String,
+    installable: { type: Boolean, default: false },
+    method: { type: String, default: 'agile' },
+    team: [String],
+    adviser: { type: String, default: '' },
+    school: { type: String, default: '' },
+    preOralDate: { type: String, default: '' },
+    panelSummary: { type: String, default: '' },
+    phases: [new Schema(phaseFields, { _id: false })],
+    tasks: [projectTask],
+    tools: [new Schema({ part: String, name: String, why: String, learnUrl: String }, { _id: false })],
+  },
+  { timestamps: true },
+);
+
+const logSchema = new Schema(
+  {
+    project: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    date: { type: String, required: true }, // YYYY-MM-DD in the student's own time zone
+    done: { type: String, required: true },
+    problem: { type: String, default: '' },
+    next: { type: String, default: '' },
+    hours: { type: Number, default: 0 },
+    task: { type: Schema.Types.ObjectId },
+  },
+  { timestamps: true },
+);
+
+const imageSchema = new Schema(
+  {
+    owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    project: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    mime: String,
+    data: Buffer,
+  },
+  { timestamps: true },
+);
+
+const aiUsageSchema = new Schema({ user: { type: Schema.Types.ObjectId, required: true }, day: String, count: { type: Number, default: 0 } });
+aiUsageSchema.index({ user: 1, day: 1 }, { unique: true });
+
+projectSchema.index({ 'members.user': 1 });
+
+export const User = model('User', userSchema);
+export const Template = model('Template', templateSchema);
+export const Project = model('Project', projectSchema);
+export const Log = model('Log', logSchema);
+export const Image = model('Image', imageSchema);
+export const AiUsage = model('AiUsage', aiUsageSchema);

@@ -7,6 +7,7 @@ const userSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true },
     passwordHash: { type: String, required: true, select: false },
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    expertise: { type: String, default: '' }, // see data/expertise.js
     active: { type: Boolean, default: true },
     // Goes up when the password changes, which signs out every other device.
     tokenVersion: { type: Number, default: 0 },

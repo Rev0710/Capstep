@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { api } from '../api.js';
 import { useSession } from '../session.jsx';
 import { Bar, Check, Circle, Field, Loading, Logo, Problem, Ring, useAction, useTitle } from '../components/ui.jsx';
+import ExpertisePicker from '../components/Expertise.jsx';
 
 export const passwordRules = [
   ['8 to 64 characters', (p) => p.length >= 8 && p.length <= 64],
@@ -74,7 +75,7 @@ export function Signup() {
   const { state } = useLocation();
   const [from] = useState(state?.from); // for example, a team link they opened first
   const isNew = useRef(false);
-  const [f, setF] = useState({ name: '', email: '', password: '', consent: false });
+  const [f, setF] = useState({ name: '', email: '', password: '', expertise: '', consent: false });
   const set = (k) => (e) => {
     setF({ ...f, [k]: k === 'consent' ? e.target.checked : e.target.value });
     // Hide the message as soon as the student starts fixing that field.
@@ -98,6 +99,7 @@ export function Signup() {
         <Field label="Gmail address" name="email" type="email" autoComplete="email" required placeholder="ana@gmail.com" value={f.email} onChange={set('email')} onBlur={() => setLeftEmail(Boolean(f.email))} error={(leftEmail && gmailError(f.email)) || e.email} />
         <PasswordField autoComplete="new-password" value={f.password} onChange={set('password')} error={e.password} />
         <PasswordRules value={f.password} />
+        <ExpertisePicker value={f.expertise} onChange={(expertise) => setF({ ...f, expertise })} legend="What are you best at? (optional)" hint="Your team leader sees this as your role. You can change it later in Account." />
         <label className="tick"><input type="checkbox" checked={f.consent} onChange={set('consent')} /><span>I have read the <Link to="/privacy" target="_blank">privacy notice</Link> and agree that Capstep saves my project records.</span></label>
         {e.consent && <p className="field-error">{e.consent}</p>}
         <button className="btn wide" disabled={!!busy}>{busy ? 'Creating…' : 'Create account'}</button>

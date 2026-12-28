@@ -34,4 +34,4 @@ export function requireAdmin(req, res, next) {
   if (req.user?.role !== 'admin') throw new HttpError(403, 'Only an admin can open this.');
   next();
 }
-export const publicUser = (u) => ({ id: String(u._id), name: u.name, email: u.email, role: u.role });
+export const publicUser = (u) => ({ id: String(u._id), name: u.name, email: u.email, role: u.role, expertise: u.expertise || '' });

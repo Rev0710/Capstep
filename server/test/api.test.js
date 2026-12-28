@@ -569,3 +569,27 @@ test('the leader gives roles and assigns tasks with due dates; late work shows o
   assert.ok(!p.tasks.some((t) => t.assignee === memId));
   assert.equal(p.tasks.find((t) => t._id === t1._id).completedByName, 'Max Member'); // their finished work stays
 });
+
+test('expertise: chosen at sign-up or later, and used as the team role unless the leader picks one', async () => {
+  const [lead] = await signup('lead.exp@gmail.com', { name: 'Lia Leader', expertise: 'Project Manager' });
+  const [mem, memInfo] = await signup('mem.exp@gmail.com', { name: 'Max Member' });
+  assert.equal(memInfo.body.user.expertise, '');
+  assert.equal((await signup('bad.exp@gmail.com', { expertise: 'Wizard' }))[1].status, 400);
+  // Added later from the Account page. Changing only the expertise keeps the name.
+  assert.equal((await mem('PATCH', '/auth/me', { expertise: 'Hacker' })).status, 400);
+  const me = (await mem('PATCH', '/auth/me', { expertise: 'Programmer' })).body.user;
+  assert.deepEqual([me.name, me.expertise], ['Max Member', 'Programmer']);
+
+  const p = (await newProject(lead)).body.project;
+  const url = `/projects/${p._id}`;
+  const code = (await lead('POST', `${url}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${code}`);
+  let people = (await lead('GET', url)).body.project.people;
+  assert.deepEqual(people.map((x) => x.teamRole), ['Project Manager', 'Programmer']);
+  // The leader picks another role, then goes back to the member's own expertise.
+  people = (await lead('PATCH', `${url}/people/${memInfo.body.user.id}`, { teamRole: 'QA Tester' })).body.project.people;
+  assert.deepEqual([people[1].teamRole, people[1].expertise], ['QA Tester', 'Programmer']);
+  people = (await lead('PATCH', `${url}/people/${memInfo.body.user.id}`, { teamRole: '' })).body.project.people;
+  assert.equal(people[1].teamRole, 'Programmer');
+  assert.equal((await lead('GET', `${url}/report`)).body.contributions.find((c) => c.name === 'Max Member').role, 'Programmer');
+});

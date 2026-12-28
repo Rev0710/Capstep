@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { User, Project, Log, Image, AiUsage, IssueReport, ReportImage } from '../models/index.js';
 import { HttpError, parse } from '../lib/http.js';
 import { startSession, endSession, requireUser, publicUser } from '../lib/auth.js';
+import { EXPERTISE } from '../data/expertise.js';
 
 const router = Router();
 
@@ -34,13 +35,15 @@ const byUser = rateLimit({ windowMs: 15 * 60_000, limit: 10, skipSuccessfulReque
 const HASH_ROUNDS = 12;
 const fakeHash = bcrypt.hashSync('not-a-real-password', HASH_ROUNDS);
 
+const expertise = z.union([z.literal(''), z.enum(EXPERTISE, 'Choose one of the listed options.')]);
+
 router.post('/signup', async (req, res) => {
-  const data = parse(z.object({ name, email: gmail, password, consent: z.literal(true, 'Please agree to the privacy notice to continue.') }), req.body);
+  const data = parse(z.object({ name, email: gmail, password, expertise: expertise.default(''), consent: z.literal(true, 'Please agree to the privacy notice to continue.') }), req.body);
   const taken = 'An account already uses this email. Try logging in.';
   if (await User.exists({ email: data.email })) throw new HttpError(409, taken, { email: taken });
   let user;
   try {
-    user = await User.create({ name: data.name, email: data.email, passwordHash: await bcrypt.hash(data.password, HASH_ROUNDS), consentAt: new Date() });
+    user = await User.create({ name: data.name, email: data.email, expertise: data.expertise, passwordHash: await bcrypt.hash(data.password, HASH_ROUNDS), consentAt: new Date() });
   } catch (err) {
     if (err.code === 11000) throw new HttpError(409, taken, { email: taken });
     throw err;
@@ -68,7 +71,9 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireUser, (req, res) => res.json({ user: publicUser(req.user) }));
 
 router.patch('/me', requireUser, async (req, res) => {
-  req.user.name = parse(z.object({ name }), req.body).name;
+  const data = parse(z.object({ name, expertise }).partial(), req.body);
+  if (data.name !== undefined) req.user.name = data.name;
+  if (data.expertise !== undefined) req.user.expertise = data.expertise;
   await req.user.save();
   res.json({ user: publicUser(req.user) });
 });

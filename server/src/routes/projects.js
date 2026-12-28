@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import express from 'express';
 import mongoose from 'mongoose';
+import { EXPERTISE } from '../data/expertise.js';
 import { randomInt } from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
@@ -57,7 +58,8 @@ async function view(p, user) {
   return {
     ...project,
     tasks: project.tasks.map((t) => ({ ...t, completedByName: t.completedBy ? names(t.completedBy) : '', assigneeName: t.assignee ? names(t.assignee) : '' })),
-    people: [{ id: owner, name: names(owner), role: 'owner', teamRole: project.ownerRole }, ...members.map((m) => ({ id: m.user, name: names(m.user), role: 'member', teamRole: m.role, joinedAt: m.joinedAt }))],
+    // teamRole is the leader's choice, or else the person's own expertise. chosenRole is only the leader's choice.
+    people: [{ id: owner, name: names(owner), role: 'owner', chosenRole: project.ownerRole, expertise: names.expertise(owner), teamRole: project.ownerRole || names.expertise(owner) }, ...members.map((m) => ({ id: m.user, name: names(m.user), role: 'member', chosenRole: m.role, expertise: names.expertise(m.user), teamRole: m.role || names.expertise(m.user), joinedAt: m.joinedAt }))],
     me: { id: user._id, role },
     ...(role === 'owner' ? { joinCode } : {}),
     progress: getProgress(p),
@@ -174,7 +176,8 @@ router.patch('/:id/people/:userId', async (req, res) => {
   const project = await openAsOwner(req);
   const id = checkId(req.params.userId);
   if (!inTeam(project, id)) throw new HttpError(404, 'We could not find that teammate.');
-  const { teamRole } = parse(z.object({ teamRole: text(40, 'The role') }), req.body);
+  // An empty role means: use the person's own expertise.
+  const { teamRole } = parse(z.object({ teamRole: z.union([z.literal(''), z.enum(EXPERTISE, 'Choose one of the roles.')]) }), req.body);
   if (String(project.owner) === id) project.ownerRole = teamRole;
   else project.members.find((m) => String(m.user) === id).role = teamRole;
   await project.save();

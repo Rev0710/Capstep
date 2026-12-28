@@ -342,10 +342,6 @@ table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px 14p
 .reply-form .field:nth-child(2){max-width:240px}
 
 /* ---------- Team roles ---------- */
-.role-picker{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
-.role-picker select,.role-picker input{min-height:40px;padding:6px 10px;font-size:.9rem;max-width:220px}
-.role-picker .btn.small{min-height:40px;padding:6px 14px}
-.chip.role{margin-top:6px;background:var(--sky);color:#fff;border-color:var(--sky)}
 
 /* ---------- Assigned tasks and due dates ---------- */
 .task-head .assigned{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px;font-weight:600}
@@ -413,3 +409,26 @@ table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px 14p
 }
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.top nav,.top nav.is-open{transition:none}.menu-backdrop{animation:none}}
+
+/* ---------- Expertise and team roles ---------- */
+.expertise{border:0;padding:0;margin:0;display:grid;gap:8px;min-width:0}
+.expertise legend{font-weight:650;padding:0;margin-bottom:4px}
+.expertise .hint{margin:0}
+.expertise-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.expertise-grid label{position:relative;display:grid;gap:2px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;transition:border-color .15s,background .15s}
+.expertise-grid input{position:absolute;opacity:0;pointer-events:none}
+.expertise-grid b{font-size:.92rem}.expertise-grid small{font-size:.78rem;color:var(--soft)}
+@media(hover:hover){.expertise-grid label:hover{border-color:var(--sky)}}
+.expertise-grid label.on{border-color:var(--sky);background:var(--tint);box-shadow:inset 0 0 0 1px var(--sky)}
+.expertise-grid label:has(input:focus-visible){outline:3px solid var(--sky);outline-offset:2px}
+.role{margin-top:6px;display:grid;gap:6px}
+.role-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.role-line small{font-size:.78rem;color:var(--soft)}
+.role-line .link{font-size:.88rem}
+.chip.role{background:var(--sky);color:#fff;border-color:var(--sky)}
+.chip.none{background:var(--light);color:var(--soft);border-style:dashed}
+.role-options{display:flex;flex-wrap:wrap;gap:6px}
+.role-options button{min-height:40px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-weight:600;font-size:.86rem;cursor:pointer;color:var(--navy)}
+.role-options button.on{background:var(--sky);border-color:var(--sky);color:#fff}
+.role-options button.reset{border-style:dashed;color:var(--soft)}
+@media(hover:hover){.role-options button:hover:not(:disabled):not(.on){border-color:var(--sky)}}

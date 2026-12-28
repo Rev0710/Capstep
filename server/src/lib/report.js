@@ -17,8 +17,11 @@ export const fileName = (p) => p.title.normalize('NFKD').replace(/[^\w]+/g, '-')
 // Looks up names once. A person who deleted their account has no name anymore.
 export async function namesOf(ids) {
   const wanted = [...new Set(ids.filter(Boolean).map(String))];
-  const map = new Map((await User.find({ _id: { $in: wanted } }).select('name')).map((u) => [String(u._id), u.name]));
-  return (id) => map.get(String(id)) || 'Former member';
+  const users = await User.find({ _id: { $in: wanted } }).select('name expertise');
+  const map = new Map(users.map((u) => [String(u._id), u]));
+  const names = (id) => map.get(String(id))?.name || 'Former member';
+  names.expertise = (id) => map.get(String(id))?.expertise || '';
+  return names;
 }
 
 export async function buildReport(project, { from, to, today }) {
@@ -33,7 +36,8 @@ export async function buildReport(project, { from, to, today }) {
   // On time means finished on or before the due date, counted in Philippine time.
   const doneOn = (t) => t.completedAt && new Date(t.completedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
   const late = (t) => !!t.dueDate && (t.status === 'done' ? doneOn(t) > t.dueDate : day > t.dueDate);
-  const roleOf = (id) => (String(project.owner) === String(id) ? project.ownerRole : project.members.find((m) => String(m.user) === String(id))?.role) || '';
+  // The role the leader chose, or else what the person said they are best at.
+  const roleOf = (id) => (String(project.owner) === String(id) ? project.ownerRole : project.members.find((m) => String(m.user) === String(id))?.role) || names.expertise(id);
   // Everyone in the team now, plus anyone who left but did some of the work.
   const everyone = [...new Set([...team, ...logs.map((l) => l.owner), ...project.tasks.map((t) => t.completedBy)].filter(Boolean).map(String))];
   const titleOf = (id) => project.tasks.find((t) => String(t._id) === String(id))?.title || '';

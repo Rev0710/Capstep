@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { Link, useOutletContext } from 'react-router-dom';
 import { api, shrinkImage } from '../api.js';
 import Avatar from '../components/Avatar.jsx';
-import { Loading, Problem, useAction } from '../components/ui.jsx';
+import { ask, Loading, Problem, useAction } from '../components/ui.jsx';
 import { setUnread } from '../chatUnread.js';
 
 const CHECK_EVERY = 4000; // ms between checks for new messages while the chat is open
@@ -215,7 +215,7 @@ export default function Chat() {
                       <p className="msg-foot">
                         {m.editedAt && <span className="msg-edited" title={`Edited ${time(m.editedAt)}`}>edited</span>}
                         {canEdit(m) && <button className="link msg-action" disabled={!!busy} onClick={() => startEdit(m)}>Edit</button>}
-                        {!isTemp(m) && (m.mine || leader) && <button className="link msg-action" disabled={!!busy} onClick={() => confirm(m.mine ? 'Delete your message for everyone?' : `Delete this message from ${m.by} for everyone?`) && run('delete', m)}>Delete</button>}
+                        {!isTemp(m) && (m.mine || leader) && <button className="link msg-action" disabled={!!busy} onClick={() => ask(m.mine ? 'Delete your message for everyone? Your team will no longer see it.' : `Delete this message from ${m.by} for everyone? Your team will no longer see it.`, { yes: 'Delete', danger: true }).then((ok) => ok && run('delete', m))}>Delete</button>}
                         {status && <StatusMark status={status} />}
                       </p>
                     )}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, niceDate } from '../api.js';
-import { Bar, Field, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
+import { ask, Bar, Field, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
 import Adviser from './Adviser.jsx';
 
 const ago = (d) => {
@@ -86,7 +86,7 @@ function SectionPage({ sid }) {
         <div><p className="hint">Section code for team leaders</p><p className="big-code"><code>{s.code}</code></p></div>
         <div className="row tight">
           <button className="btn line small" onClick={copy}>{copied ? 'Copied' : 'Copy code'}</button>
-          <button className="link" disabled={!!act.busy} onClick={() => confirm('Make a new code? The old code stops working. Teams already in the section stay.') && act.run('code')}>New code</button>
+          <button className="link" disabled={!!act.busy} onClick={() => ask('Make a new code? The old code stops working. Teams already in the section stay.', { yes: 'Make new code' }).then((ok) => ok && act.run('code'))}>New code</button>
         </div>
       </section>
       <Problem>{!act.error?.fields?.name && act.error?.message}</Problem>
@@ -101,13 +101,13 @@ function SectionPage({ sid }) {
                 <td>{t.late ? <span className="pill late">{t.late} late</span> : <span className="hint">None</span>}</td>
                 <td>{ago(t.lastActivity)}</td>
                 <td>{niceDate(t.preOralDate) || <span className="hint">Not set</span>}</td>
-                <td><button className="link" disabled={!!act.busy} onClick={() => confirm(`Remove ${t.title} from ${s.name}? The project itself stays; the leader can join again with the code.`) && act.run('drop', t.id)}>Remove</button></td>
+                <td><button className="link" disabled={!!act.busy} onClick={() => ask(`Remove ${t.title} from ${s.name}? The project itself stays; the leader can join again with the code.`, { yes: 'Remove team' }).then((ok) => ok && act.run('drop', t.id))}>Remove</button></td>
               </tr>
             ))}</tbody>
           </table></div>
         </section>
       )}
-      <section className="danger"><h2>Delete this section</h2><p>The teams' projects stay. They only leave the section.</p><button className="btn line" disabled={!!act.busy} onClick={() => confirm(`Delete ${s.name}? The ${teams.length} teams in it keep their projects.`) && act.run('remove')}>Delete section</button></section>
+      <section className="danger"><h2>Delete this section</h2><p>The teams' projects stay. They only leave the section.</p><button className="btn line" disabled={!!act.busy} onClick={() => ask(`Delete ${s.name}? The ${teams.length} teams in it keep their projects.`, { yes: 'Delete section', danger: true }).then((ok) => ok && act.run('remove'))}>Delete section</button></section>
     </main>
   );
 }

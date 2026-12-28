@@ -50,18 +50,35 @@ export const Problem = ({ children, onRetry, retryLabel = 'Try again' }) =>
   ) : null;
 
 // A pop-up that asks before something important happens. Esc closes it.
-export function Confirm({ title, children, yes, no = 'Cancel', busy, error, onYes, onClose }) {
+export function Confirm({ title, children, yes, no = 'Cancel', busy, error, danger, onYes, onClose }) {
   const box = useRef(null);
   const id = useId();
   useEffect(() => { box.current.showModal(); rise(box.current); }, []);
   return (
     <dialog ref={box} className="confirm" aria-labelledby={id} onClose={onClose} onCancel={(e) => { if (busy) e.preventDefault(); }}>
       <h2 id={id}>{title}</h2>
-      <p>{children}</p>
+      {children && <p>{children}</p>}
       <Problem>{error}</Problem>
-      <div className="row"><button className="btn line" autoFocus disabled={busy} onClick={() => box.current.close()}>{no}</button><button className="btn" disabled={busy} onClick={onYes}>{busy ? 'Please wait…' : yes}</button></div>
+      <div className="row"><button className="btn line" autoFocus disabled={busy} onClick={() => box.current.close()}>{no}</button><button className={`btn${danger ? ' danger' : ''}`} disabled={busy} onClick={onYes}>{busy ? 'Please wait…' : yes}</button></div>
     </dialog>
   );
+}
+
+// ask('Delete this? More details.', { yes: 'Delete', danger: true }) shows the app's own confirm box and resolves to true or false.
+// The first sentence ending in "?" becomes the title, the rest the details.
+let showAsk = null;
+export function ask(text, { yes = 'Yes', no = 'Cancel', danger = false } = {}) {
+  const cut = text.indexOf('?') + 1;
+  const title = cut ? text.slice(0, cut) : text;
+  const body = cut ? text.slice(cut).trim() : '';
+  return new Promise((resolve) => (showAsk ? showAsk({ title, body, yes, no, danger, resolve }) : resolve(window.confirm(text))));
+}
+export function AskHost() {
+  const [q, setQ] = useState(null);
+  useEffect(() => { showAsk = setQ; return () => { showAsk = null; }; }, []);
+  if (!q) return null;
+  const done = (ok) => { q.resolve(ok); setQ(null); };
+  return <Confirm key={q.title} title={q.title} yes={q.yes} no={q.no} danger={q.danger} onYes={() => done(true)} onClose={() => done(false)}>{q.body}</Confirm>;
 }
 
 export const Loading = () => <p className="loading" role="status">Loading…</p>;

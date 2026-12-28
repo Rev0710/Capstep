@@ -1,0 +1,88 @@
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import { Project, Notice, ChatSeen, Message } from '../models/index.js';
+import { checkId } from '../lib/http.js';
+import { namesOf } from '../lib/report.js';
+
+// The bell in the top bar. The app checks it every 30 seconds while the tab is open.
+const router = Router();
+const SOON_DAYS = 2;
+const dayIn = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+
+// Called when the leader gives a task to someone. Old reminders for that task go to the new person only.
+export async function noticeAssigned(project, task, actor) {
+  await Notice.deleteMany({ project: project._id, task: task._id, kind: { $in: ['assigned', 'due', 'late'] }, read: false });
+  if (!task.assignee || String(task.assignee) === String(actor._id)) return;
+  await Notice.create({ user: task.assignee, project: project._id, task: task._id, kind: 'assigned', by: actor.name, text: task.dueDate });
+}
+
+// Called after a comment. Comments on the same task are grouped into one item until it is read.
+export async function noticeComment(project, task, authorId, byName, text) {
+  if (!task.assignee || String(task.assignee) === String(authorId || '')) return;
+  await Notice.updateOne(
+    { user: task.assignee, project: project._id, task: task._id, kind: 'comment', read: false },
+    { $set: { by: byName, text: text.slice(0, 140), createdAt: new Date() }, $inc: { count: 1 } },
+    { upsert: true },
+  );
+}
+
+// Due soon and late reminders, made when the bell is checked. Each one appears once per due date.
+async function remind(user, projects) {
+  const today = dayIn(0);
+  const soon = dayIn(SOON_DAYS);
+  const ops = [];
+  for (const p of projects) {
+    for (const t of p.tasks) {
+      if (String(t.assignee) !== String(user._id) || t.status === 'done' || !t.dueDate) continue;
+      const kind = t.dueDate < today ? 'late' : t.dueDate <= soon ? 'due' : '';
+      if (!kind) continue;
+      const key = `${kind}:${t._id}:${t.dueDate}`;
+      ops.push({ updateOne: { filter: { user: user._id, key }, update: { $setOnInsert: { project: p._id, task: t._id, kind, text: t.dueDate } }, upsert: true } });
+    }
+  }
+  if (ops.length) await Notice.bulkWrite(ops, { ordered: false }).catch((err) => { if (err.code !== 11000 && !err.writeErrors) throw err; });
+}
+
+router.get('/', async (req, res) => {
+  const me = req.user;
+  const projects = await Project.find({ $or: [{ owner: me._id }, { 'members.user': me._id }] }).select('title tasks._id tasks.title tasks.assignee tasks.status tasks.dueDate').lean();
+  await remind(me, projects);
+  const byId = new Map(projects.map((p) => [String(p._id), p]));
+
+  // Stored items, without ones for projects you left or tasks that were finished or given to someone else.
+  const stored = await Notice.find({ user: me._id }).sort('-createdAt').limit(60).lean();
+  const items = [];
+  const stale = [];
+  for (const n of stored) {
+    const p = byId.get(String(n.project));
+    const t = p?.tasks.find((x) => String(x._id) === String(n.task));
+    const gone = !p || (n.task && !t) || ((n.kind === 'due' || n.kind === 'late') && (t.status === 'done' || String(t.assignee) !== String(me._id) || t.dueDate !== n.text));
+    if (gone) { if (!n.read) stale.push(n._id); continue; }
+    if (items.length < 30) items.push({ id: n._id, kind: n.kind, project: n.project, projectTitle: p.title, task: n.task || null, taskTitle: t?.title || '', by: n.by, text: n.text, count: n.count, at: n.createdAt, read: n.read });
+  }
+  if (stale.length) await Notice.deleteMany({ _id: { $in: stale } });
+
+  // Chat: one item per project with unread messages, with who wrote them.
+  const seen = new Map((await ChatSeen.find({ user: me._id, project: { $in: projects.map((p) => p._id) } }).lean()).map((s) => [String(s.project), s.last]));
+  const chats = [];
+  for (const p of projects) {
+    const last = seen.get(String(p._id));
+    const filter = { project: p._id, author: { $ne: me._id }, deletedAt: { $exists: false }, ...(last ? { _id: { $gt: last } } : {}) };
+    const count = await Message.countDocuments(filter);
+    if (!count) continue;
+    const recent = await Message.find(filter).sort('-_id').limit(20).select('author createdAt').lean();
+    const names = await namesOf(recent.map((m) => m.author));
+    chats.push({ project: p._id, projectTitle: p.title, count, from: [...new Set(recent.map((m) => names(m.author)))].slice(0, 3), at: recent[0].createdAt });
+  }
+  chats.sort((a, b) => b.at - a.at);
+  const unread = items.filter((n) => !n.read).length + chats.reduce((s, c) => s + c.count, 0);
+  res.json({ items, chats, unread });
+});
+
+router.post('/read', async (req, res) => {
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).slice(0, 100).map((id) => new mongoose.Types.ObjectId(checkId(String(id))));
+  await Notice.updateMany({ user: req.user._id, ...(ids.length ? { _id: { $in: ids } } : {}) }, { $set: { read: true } });
+  res.json({ ok: true });
+});
+
+export default router;

@@ -948,3 +948,94 @@ test('team chat: editing within 15 minutes, synced deletes, and sent/delivered/s
   assert.deepEqual((await mem('GET', base)).body.messages.map((m) => m.text), ['Meeting at 4pm']);
   assert.equal((await mem('GET', `${base}/unread`)).body.unread, 0, 'deleted messages are not unread');
 });
+
+test('notifications: assigned tasks, due soon and late, comments on my tasks, and chat', async () => {
+  const [lead] = await signup('bell.lead@gmail.com', { name: 'Lea Lead' });
+  const [mem] = await signup('bell.mem@gmail.com', { name: 'Max Mem' });
+  const [out] = await signup('bell.out@gmail.com');
+  const p = (await newProject(lead)).body.project;
+  const joinCode = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${joinCode}`);
+  const memId = (await mem('GET', '/auth/me')).body.user.id;
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  const [t1, t2, t3] = p.tasks;
+
+  assert.deepEqual((await mem('GET', '/notifications')).body, { items: [], chats: [], unread: 0 });
+  // Leader gives Max three tasks: one due in 10 days, one tomorrow, one already late.
+  await lead('PATCH', `/projects/${p._id}/tasks/${t1._id}/assign`, { assignee: memId, dueDate: day(10) });
+  await lead('PATCH', `/projects/${p._id}/tasks/${t2._id}/assign`, { assignee: memId, dueDate: day(1) });
+  await lead('PATCH', `/projects/${p._id}/tasks/${t3._id}/assign`, { assignee: memId, dueDate: day(-1) });
+  await lead('POST', `/projects/${p._id}/tasks/${t1._id}/comments`, { text: 'Please start with the outline.' });
+  await lead('POST', `/projects/${p._id}/tasks/${t1._id}/comments`, { text: 'And add sources.' });
+  await lead('POST', `/projects/${p._id}/chat`, { text: 'Hello Max' });
+
+  let n = (await mem('GET', '/notifications')).body;
+  const kinds = n.items.map((i) => `${i.kind}:${i.taskTitle}`).sort();
+  assert.deepEqual(kinds, [`assigned:${t1.title}`, `assigned:${t2.title}`, `assigned:${t3.title}`, `comment:${t1.title}`, `due:${t2.title}`, `late:${t3.title}`].sort());
+  const comment = n.items.find((i) => i.kind === 'comment');
+  assert.deepEqual([comment.count, comment.by, comment.text], [2, 'Lea Lead', 'And add sources.']);
+  assert.deepEqual(n.chats.map((c) => [c.count, c.from]), [[1, ['Lea Lead']]]);
+  assert.equal(n.unread, 7);
+  assert.equal((await lead('GET', '/notifications')).body.unread, 0, 'nothing for your own actions');
+  assert.equal((await out('GET', '/notifications')).body.unread, 0);
+
+  // Reading: one item, then all. Reminders are not made twice.
+  await mem('POST', '/notifications/read', { ids: [comment.id] });
+  assert.equal((await mem('GET', '/notifications')).body.unread, 6);
+  await mem('POST', '/notifications/read', {});
+  await mem('GET', `/projects/${p._id}/chat`);
+  n = (await mem('GET', '/notifications')).body;
+  assert.equal(n.unread, 0);
+  assert.equal(n.items.filter((i) => i.kind === 'late').length, 1);
+
+  // Finishing the late task removes its reminder; a new comment makes a new unread item.
+  await Project.updateOne({ _id: p._id, 'tasks._id': t3._id }, { $set: { 'tasks.$.status': 'done' } });
+  await lead('POST', `/projects/${p._id}/tasks/${t1._id}/comments`, { text: 'Looks good.' });
+  n = (await mem('GET', '/notifications')).body;
+  assert.equal(n.items.some((i) => i.kind === 'late'), false);
+  assert.equal(n.unread, 1);
+  // Leaving the project hides its notifications.
+  await lead('DELETE', `/projects/${p._id}`);
+  assert.deepEqual((await mem('GET', '/notifications')).body.items, []);
+});
+
+test('team tasks: the leader adds, edits and deletes tasks in a phase; they count toward progress', async () => {
+  const [lead] = await signup('own.lead@gmail.com', { name: 'Lea Lead' });
+  const [mem] = await signup('own.mem@gmail.com');
+  const p = (await newProject(lead)).body.project;
+  const joinCode = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${joinCode}`);
+  const url = `/projects/${p._id}`;
+  const phase = p.phases[0].key;
+  const before = p.progress.phases[0].total;
+  const builtIn = p.tasks[0];
+
+  assert.equal((await mem('POST', `${url}/tasks`, { phaseKey: phase, title: 'Interview the clinic staff' })).status, 403, 'leader only');
+  assert.equal((await lead('POST', `${url}/tasks`, { phaseKey: 'nope', title: 'Interview the clinic staff' })).status, 400);
+  assert.equal((await lead('POST', `${url}/tasks`, { phaseKey: phase, title: 'x' })).status, 400);
+  const added = await lead('POST', `${url}/tasks`, { phaseKey: phase, title: 'Interview the clinic staff', how: 'Ask 3 staff how booking works now.', proof: 'Your interview notes.' });
+  assert.equal(added.status, 201);
+  let proj = added.body.project;
+  const task = proj.tasks.find((t) => t._id === added.body.taskId);
+  assert.deepEqual([task.title, task.custom, task.phaseKey, task.status], ['Interview the clinic staff', true, phase, 'todo']);
+  assert.equal(proj.progress.phases[0].total, before + 1);
+  // It sits at the end of its phase, before the next phase's tasks.
+  const i = proj.tasks.findIndex((t) => t._id === task._id);
+  assert.equal(proj.tasks[i - 1].phaseKey, phase);
+  assert.notEqual(proj.tasks[i + 1]?.phaseKey, phase);
+
+  // A member can work on it like any task.
+  await mem('PATCH', `${url}/tasks/${task._id}`, { note: 'Talked with three nurses about the paper log.', finish: true });
+  await lead('POST', `${url}/tasks/${task._id}/comments`, { text: 'Nice work on this.' });
+
+  // Edit and delete: leader only, added tasks only.
+  assert.equal((await mem('PATCH', `${url}/tasks/${task._id}/details`, { title: 'Hacked' })).status, 403);
+  assert.equal((await lead('PATCH', `${url}/tasks/${builtIn._id}/details`, { title: 'Renamed' })).status, 400);
+  assert.equal((await lead('DELETE', `${url}/tasks/${builtIn._id}`)).status, 400);
+  proj = (await lead('PATCH', `${url}/tasks/${task._id}/details`, { title: 'Interview 3 clinic staff', how: '', proof: '' })).body.project;
+  assert.deepEqual(['title', 'how', 'proof'].map((k) => proj.tasks.find((t) => t._id === task._id)[k]), ['Interview 3 clinic staff', '', '']);
+  proj = (await lead('DELETE', `${url}/tasks/${task._id}`)).body.project;
+  assert.equal(proj.tasks.some((t) => t._id === task._id), false);
+  assert.equal(proj.progress.phases[0].total, before);
+  assert.equal(await Comment.countDocuments({ task: task._id }), 0);
+});

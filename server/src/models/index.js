@@ -69,6 +69,8 @@ const projectTask = new Schema({
   images: [{ type: Schema.Types.ObjectId, ref: 'Image' }],
   completedAt: Date,
   completedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  // Tasks the leader added to a phase. Only these can be renamed or deleted.
+  custom: { type: Boolean, default: false },
   // The leader can give each task to one person, with a due date (YYYY-MM-DD).
   assignee: { type: Schema.Types.ObjectId, ref: 'User' },
   dueDate: { type: String, default: '' },
@@ -228,6 +230,23 @@ export const Message = model('Message', messageSchema);
 const chatSeenSchema = new Schema({ project: { type: Schema.Types.ObjectId, required: true }, user: { type: Schema.Types.ObjectId, required: true }, last: Schema.Types.ObjectId, delivered: Schema.Types.ObjectId });
 chatSeenSchema.index({ project: 1, user: 1 }, { unique: true });
 export const ChatSeen = model('ChatSeen', chatSeenSchema);
+
+// The bell: tasks given to you, your tasks due soon or late, and comments on your tasks. Chat is counted live, not stored.
+const noticeSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, required: true },
+  project: { type: Schema.Types.ObjectId, required: true },
+  task: Schema.Types.ObjectId,
+  kind: { type: String, enum: ['assigned', 'due', 'late', 'comment'], required: true },
+  by: { type: String, default: '' }, // who did it
+  text: { type: String, default: '' }, // a short part of the comment, or the due date
+  count: { type: Number, default: 1 }, // comments on the same task are grouped until read
+  key: String, // stops the same due or late reminder twice
+  read: { type: Boolean, default: false },
+  createdAt: { type: Date, default: Date.now, expires: 60 * 86_400 }, // kept for 60 days
+});
+noticeSchema.index({ user: 1, createdAt: -1 });
+noticeSchema.index({ user: 1, key: 1 }, { unique: true, partialFilterExpression: { key: { $type: 'string' } } });
+export const Notice = model('Notice', noticeSchema);
 export const Comment = model('Comment', commentSchema);
 export const Template = model('Template', templateSchema);
 export const Project = model('Project', projectSchema);

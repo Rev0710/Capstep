@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Comment } from '../models/index.js';
 import { HttpError } from './http.js';
 import { namesOf } from './report.js';
+import { noticeComment } from '../routes/notifications.js';
 
 export const MAX_COMMENTS = 1000; // per project, so a leaked link cannot fill the database
 export const commentText = z.object({ text: z.string().trim().min(2, 'Write a comment first.').max(1000, 'Keep your comment under 1000 characters.') });
@@ -27,6 +28,8 @@ export async function addComment(project, task, fields, body) {
   const { text } = parseText(body);
   if ((await Comment.countDocuments({ project: project._id })) >= MAX_COMMENTS) throw new HttpError(400, 'This project has too many comments.');
   await Comment.create({ project: project._id, task: task._id, text, ...fields });
+  const by = fields.fromAdviser ? `${fields.adviserName}${/\(/.test(fields.adviserName || '') ? '' : ' (adviser)'}` : (await namesOf([fields.author]))(fields.author);
+  await noticeComment(project, task, fields.author, by, text);
 }
 
 function parseText(body) {

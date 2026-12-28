@@ -43,7 +43,7 @@ export async function buildReport(project, { from, to, today }) {
   // Everyone in the team now, plus anyone who left but did some of the work.
   const everyone = [...new Set([...team, ...logs.map((l) => l.owner), ...project.tasks.map((t) => t.completedBy)].filter(Boolean).map(String))];
   const titleOf = (id) => project.tasks.find((t) => String(t._id) === String(id))?.title || '';
-  const shape = (t) => ({ id: t._id, title: t.title, note: t.note, links: t.links, images: t.images, completedAt: t.completedAt, completedBy: t.completedBy && everyone.length > 1 ? names(t.completedBy) : '', assignee: t.assignee ? names(t.assignee) : '', dueDate: t.dueDate, late: late(t), countedAnyway: t.countedAnyway, review: t.review?.verdict ? { verdict: t.review.verdict, feedback: t.review.feedback } : null });
+  const shape = (t) => ({ id: t._id, title: t.title, custom: !!t.custom, note: t.note, links: t.links, images: t.images, completedAt: t.completedAt, completedBy: t.completedBy && everyone.length > 1 ? names(t.completedBy) : '', assignee: t.assignee ? names(t.assignee) : '', dueDate: t.dueDate, late: late(t), countedAnyway: t.countedAnyway, review: t.review?.verdict ? { verdict: t.review.verdict, feedback: t.review.feedback } : null });
 
   return {
     title: project.title, description: project.description, type: project.typeTitle, installable: project.installable,
@@ -53,7 +53,7 @@ export async function buildReport(project, { from, to, today }) {
     progress,
     phases: progress.phases.map((p) => {
       const tasks = project.tasks.filter((t) => t.phaseKey === p.key);
-      return { ...p, finished: tasks.filter((t) => t.status === 'done').map(shape), remaining: tasks.filter((t) => t.status !== 'done').map((t) => ({ id: t._id, title: t.title, needsFix: t.status === 'needs_fix', assignee: t.assignee ? names(t.assignee) : '', dueDate: t.dueDate, late: late(t) })) };
+      return { ...p, finished: tasks.filter((t) => t.status === 'done').map(shape), remaining: tasks.filter((t) => t.status !== 'done').map((t) => ({ id: t._id, title: t.title, custom: !!t.custom, needsFix: t.status === 'needs_fix', assignee: t.assignee ? names(t.assignee) : '', dueDate: t.dueDate, late: late(t) })) };
     }),
     logs: logs.map(({ owner, ...l }) => ({ ...l, task: titleOf(l.task), by: names(owner) })),
     contributions: everyone.length < 2 ? [] : everyone.map((id) => {
@@ -187,7 +187,7 @@ export async function reportPdf(r, project, studentName) {
     say(p.title, { font: 'bold', size: 13, gap: 6 });
     for (const t of p.finished) {
       room(56);
-      say(t.title, { font: 'bold', size: 11, gap: 1 });
+      say(t.custom ? `${t.title} (added by the team)` : t.title, { font: 'bold', size: 11, gap: 1 });
       say(`${t.completedAt ? `Finished ${t.completedAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' })}${t.completedBy ? ` by ${t.completedBy}` : ''}. ` : ''}${t.assignee ? `Assigned to ${t.assignee}, due ${longDate(t.dueDate)}, ${t.late ? 'finished late' : 'finished on time'}. ` : ''}${reviewLabel(t)}`, { size: 9.5, gap: 3 });
       if (t.note) say(t.note, { gap: 3 });
       for (const l of t.links) { doc.font('body').fontSize(10).fillColor(NAVY).text(l, M, doc.y, { width: W, link: l, underline: true }); doc.y += 3; }

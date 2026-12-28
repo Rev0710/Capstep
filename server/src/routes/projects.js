@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { Project, Template, Log, Image, Comment, Section } from '../models/index.js';
 import { cleanSectionCode } from './sections.js';
 import { unreadCount } from './chat.js';
-import { Message, ChatSeen } from '../models/index.js';
+import { Message, ChatSeen, Notice } from '../models/index.js';
+import { noticeAssigned } from './notifications.js';
 import { commentSummary, listComments, addComment } from '../lib/comments.js';
 import { HttpError, parse, checkId } from '../lib/http.js';
 import { getProgress } from '../lib/progress.js';
@@ -134,7 +135,7 @@ router.delete('/:id/section', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   const project = await openAsOwner(req);
-  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id })]);
+  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id }), Notice.deleteMany({ project: project._id })]);
   await project.deleteOne();
   res.json({ ok: true });
 });
@@ -233,6 +234,7 @@ router.patch('/:id/tasks/:taskId/assign', async (req, res) => {
   const project = await openAsOwner(req);
   const task = findTask(project, req.params.taskId);
   const data = parse(z.object({ assignee: z.string().max(40), dueDate: optionalDay }), req.body);
+  const before = `${task.assignee || ''}|${task.dueDate}`;
   if (!data.assignee) {
     if (data.dueDate) throw new HttpError(400, 'Choose who will do it first.', { assignee: 'Choose who will do it first.' });
     task.assignee = undefined;
@@ -244,6 +246,51 @@ router.patch('/:id/tasks/:taskId/assign', async (req, res) => {
     task.dueDate = data.dueDate;
   }
   await project.save();
+  if (before !== `${task.assignee || ''}|${task.dueDate}`) await noticeAssigned(project, task, req.user);
+  res.json({ project: await view(project, req.user) });
+});
+
+/* ---------- Tasks the leader adds (leader only) ---------- */
+export const MAX_CUSTOM_TASKS = 40;
+const taskText = z.object({
+  title: z.string('Give the task a name.').trim().min(3, 'Give the task a name of at least 3 characters.').max(120, 'Keep the name under 120 characters.'),
+  how: text(600, 'What to do').default(''),
+  proof: text(300, 'What to show').default(''),
+});
+function customTask(project, id) {
+  const task = findTask(project, id);
+  if (!task.custom) throw new HttpError(400, 'Only tasks your team added can be changed or deleted.');
+  return task;
+}
+
+router.post('/:id/tasks', async (req, res) => {
+  const project = await openAsOwner(req);
+  const data = parse(taskText.extend({ phaseKey: z.string().max(40) }), req.body);
+  if (!project.phases.some((p) => p.key === data.phaseKey)) throw new HttpError(400, 'Choose a phase.');
+  if (project.tasks.filter((t) => t.custom).length >= MAX_CUSTOM_TASKS) throw new HttpError(400, `A project can have at most ${MAX_CUSTOM_TASKS} added tasks.`);
+  // New tasks go at the end of their phase.
+  const at = project.tasks.findLastIndex((t) => t.phaseKey === data.phaseKey) + 1 || project.tasks.length;
+  project.tasks.splice(at, 0, { ...data, key: `custom-${randomBytes(4).toString('hex')}`, custom: true });
+  await project.save();
+  res.status(201).json({ project: await view(project, req.user), taskId: project.tasks[at]._id });
+});
+
+router.patch('/:id/tasks/:taskId/details', async (req, res) => {
+  const project = await openAsOwner(req);
+  const task = customTask(project, req.params.taskId);
+  Object.assign(task, parse(taskText, req.body));
+  task.rev += 1;
+  await project.save();
+  res.json({ project: await view(project, req.user) });
+});
+
+router.delete('/:id/tasks/:taskId', async (req, res) => {
+  const project = await openAsOwner(req);
+  const task = customTask(project, req.params.taskId);
+  const images = [...task.images];
+  project.tasks.pull(task._id);
+  await project.save();
+  await Promise.all([Image.deleteMany({ _id: { $in: images }, project: project._id }), Comment.deleteMany({ project: project._id, task: task._id }), Notice.deleteMany({ project: project._id, task: task._id })]);
   res.json({ project: await view(project, req.user) });
 });
 

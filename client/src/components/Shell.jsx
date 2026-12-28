@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import ProjectNav from './ProjectNav.jsx';
 import Avatar from './Avatar.jsx';
+import Bell from './Bell.jsx';
 import { useSession } from '../session.jsx';
 import { api } from '../api.js';
 import { Confirm, Logo, useAction } from './ui.jsx';
@@ -58,6 +59,7 @@ export default function Shell() {
           {install && <button onClick={install}>Install app</button>}
           <button onClick={() => { setError(null); setAsking(true); }}>Log out</button>
         </nav>
+        <Bell />
       </header>
       <div id="content"><Outlet /></div>
       {asking && <Confirm title="Do you want to log out?" yes="Yes, log out" no="Stay logged in" busy={!!busy} error={error?.message} onYes={() => run()} onClose={() => setAsking(false)}>Your saved work is safe. If you are still typing a note or a log, save it first.</Confirm>}

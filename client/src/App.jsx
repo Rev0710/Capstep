@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './session.jsx';
-import { Loading, Problem } from './components/ui.jsx';
+import { AskHost, Loading, Problem } from './components/ui.jsx';
 import Shell from './components/Shell.jsx';
 import Landing from './pages/Landing.jsx';
 import { Login, Signup, Privacy } from './pages/Entry.jsx';
@@ -84,6 +84,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <AskHost />
     </Suspense>
   );
 }

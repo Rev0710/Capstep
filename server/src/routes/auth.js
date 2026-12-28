@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { User, Project, Log, Image, AiUsage, IssueReport, ReportImage, Comment, Section, Message, ChatSeen } from '../models/index.js';
+import { User, Project, Log, Image, AiUsage, IssueReport, ReportImage, Comment, Section, Message, ChatSeen, Notice } from '../models/index.js';
 import { HttpError, parse } from '../lib/http.js';
 import { startSession, endSession, requireUser, publicUser, twoFactorTicket, readTicket } from '../lib/auth.js';
 import { newSecret, checkCode as checkTotp, otpauthUrl } from '../lib/totp.js';
@@ -299,7 +299,7 @@ router.post('/delete', requireUser, byUser, async (req, res) => {
     const others = project.members.filter((m) => String(m.user) !== String(owner));
     if (String(project.owner) === String(owner)) {
       if (!others.length) {
-        await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id })]);
+        await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id }), Notice.deleteMany({ project: project._id })]);
         await project.deleteOne();
         continue;
       }
@@ -316,7 +316,7 @@ router.post('/delete', requireUser, byUser, async (req, res) => {
   // Their chat messages and chat pictures go too.
   const sent = await Message.find({ author: owner }).select('image').lean();
   await Image.deleteMany({ _id: { $in: sent.map((m) => m.image).filter(Boolean) } });
-  await Promise.all([Message.deleteMany({ author: owner }), ChatSeen.deleteMany({ user: owner })]);
+  await Promise.all([Message.deleteMany({ author: owner }), ChatSeen.deleteMany({ user: owner }), Notice.deleteMany({ user: owner })]);
   // An instructor's sections go too; their teams simply leave the section.
   const sections = await Section.find({ instructor: owner }).select('_id').lean();
   await Project.updateMany({ section: { $in: sections.map((s) => s._id) } }, { $unset: { section: 1 } });

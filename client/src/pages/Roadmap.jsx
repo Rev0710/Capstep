@@ -3,7 +3,7 @@ import { useOutletContext, useSearchParams } from 'react-router-dom';
 import { api, due, niceDate, shrinkImage, today } from '../api.js';
 import AskGuide from '../components/AskGuide.jsx';
 import Comments from '../components/Comments.jsx';
-import { Bar, Check, Circle, Field, Guide, Problem, useAction } from '../components/ui.jsx';
+import { ask, Bar, Check, Circle, Field, Guide, Problem, useAction } from '../components/ui.jsx';
 import { pop } from '../motion.js';
 
 export default function Roadmap() {
@@ -38,6 +38,7 @@ export default function Roadmap() {
               <div className="phase-progress"><Bar percent={phase.percent} label={`${phase.title} progress`} /><b>{phase.percent}%</b></div>
               {!phase.unlocked && <p className="hint">Opens when 80% of “{p.phases[i - 1].title}” is finished. You can read the tasks now.</p>}
               <ul className="tasks">{project.tasks.filter((t) => t.phaseKey === phase.key && shown(t)).map((t) => <Task key={t._id} {...{ t, phase, project, setProject, reload }} open={open === t._id} toggle={() => setParams(open === t._id ? {} : { task: t._id }, { replace: true, preventScrollReset: true })} />)}</ul>
+              {project.me.role === 'owner' && <AddTask phase={phase} project={project} setProject={setProject} onAdded={(id) => setParams({ task: id }, { replace: true, preventScrollReset: true })} />}
             </div>
           </li>
         ))}
@@ -54,7 +55,7 @@ function Task({ t, phase, project, setProject, reload, open, toggle }) {
   const state = { done: t.countedAnyway ? 'Done, AI suggested changes' : 'Done', needs_fix: 'Needs a fix', todo: `+${phase.perTask}%` }[t.status];
   return (
     <li id={`task-${t._id}`} className={`task ${open ? 'is-open' : ''}`}>
-      <button className="task-head" ref={mark} aria-expanded={open} onClick={toggle}>{t.status === 'done' ? <Check /> : <Circle alert={t.status === 'needs_fix'} />}<span>{t.title}{(t.assignee || project.comments?.[t._id]) && <small className="assigned">{t.assignee && <Assigned t={t} me={project.me.id} />}<Talk c={project.comments?.[t._id]} /></small>}</span><b className={`state ${t.status}`}>{state}</b></button>
+      <button className="task-head" ref={mark} aria-expanded={open} onClick={toggle}>{t.status === 'done' ? <Check /> : <Circle alert={t.status === 'needs_fix'} />}<span>{t.title}{t.custom && <small className="added-chip">Added by the team</small>}{(t.assignee || project.comments?.[t._id]) && <small className="assigned">{t.assignee && <Assigned t={t} me={project.me.id} />}<Talk c={project.comments?.[t._id]} /></small>}</span><b className={`state ${t.status}`}>{state}</b></button>
       {open && <TaskBody {...{ t, phase, project, setProject, reload }} />}
     </li>
   );
@@ -122,10 +123,20 @@ function TaskBody({ t, phase, project, setProject, reload }) {
     if (what === 'save') setSaved('Saved.');
   });
   const locked = !phase.unlocked;
+  const [editing, setEditing] = useState(false);
+  const leader = project.me.role === 'owner';
+  const remove = useAction(async () => setProject((await api.del(base)).project));
+  if (editing) return <div className="task-body"><TaskForm t={t} project={project} phase={phase} setProject={setProject} onDone={() => setEditing(false)} /></div>;
   return (
     <div className="task-body">
-      <p><b>What to do:</b> {t.how}</p>
-      <p><b>What to show:</b> {t.proof}</p>
+      {t.how && <p><b>What to do:</b> {t.how}</p>}
+      {t.proof && <p><b>What to show:</b> {t.proof}</p>}
+      {!t.how && !t.proof && <p className="hint">No details yet.{leader && t.custom ? ' Use Edit task to add what to do and what to show.' : ''}</p>}
+      {leader && t.custom && <div className="row task-owner-tools">
+        <button className="link" disabled={!!remove.busy} onClick={() => setEditing(true)}>Edit task</button>
+        <button className="link danger-link" disabled={!!remove.busy} onClick={() => ask(`Delete “${t.title}”? Its notes, screenshots and comments are deleted too. You cannot undo this.`, { yes: 'Delete task', danger: true }).then((ok) => ok && remove.run())}>{remove.busy ? 'Deleting…' : 'Delete task'}</button>
+        <Problem>{remove.error?.message}</Problem>
+      </div>}
       {project.me.role === 'owner' && project.people.length > 1 && <AssignBox key={`${t.assignee}-${t.dueDate}`} {...{ t, project, setProject }} />}
       {project.me.role !== 'owner' && t.assignee && <p className="assign-note"><b>Assigned to {t.assignee === project.me.id ? 'you' : t.assigneeName}</b>, due {niceDate(t.dueDate)}.{due(t).late && t.status !== 'done' ? ' This is late. You can still finish it.' : ''}</p>}
       {!locked && <>
@@ -156,5 +167,40 @@ function TaskBody({ t, phase, project, setProject, reload }) {
         placeholder={project.comments?.[t._id]?.waiting ? 'Reply to your adviser' : 'Write a comment for your team or adviser'}
       />}
     </div>
+  );
+}
+
+// The leader's "Add a task" button at the end of each phase.
+function AddTask({ phase, project, setProject, onAdded }) {
+  const [adding, setAdding] = useState(false);
+  if (!adding) return <button className="add-task" onClick={() => setAdding(true)}><span aria-hidden="true">+</span> Add a task to {phase.title}</button>;
+  return <div className="add-task-form"><TaskForm phase={phase} project={project} setProject={setProject} onDone={(id) => { setAdding(false); if (id) onAdded(id); }} /></div>;
+}
+
+// Adds a task to a phase, or edits one the team added. Only the leader sees it.
+function TaskForm({ t, phase, project, setProject, onDone }) {
+  const [form, setForm] = useState({ title: t?.title || '', how: t?.how || '', proof: t?.proof || '' });
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const { run, busy, error } = useAction(async () => {
+    if (t) {
+      setProject((await api.patch(`/projects/${project._id}/tasks/${t._id}/details`, form)).project);
+      onDone();
+    } else {
+      const r = await api.post(`/projects/${project._id}/tasks`, { ...form, phaseKey: phase.key });
+      setProject(r.project);
+      onDone(r.taskId);
+    }
+  });
+  const shrink = !t && phase.percent >= 80;
+  return (
+    <form className="task-form" onSubmit={(e) => { e.preventDefault(); run(); }}>
+      <p className="label">{t ? 'Edit this task' : `New task in ${phase.title}`}</p>
+      <Field label="Task name" autoFocus maxLength="120" value={form.title} onChange={set('title')} error={error?.fields?.title} placeholder="For example: Interview the clinic staff" />
+      <Field label="What to do (optional)" area rows="2" maxLength="600" value={form.how} onChange={set('how')} error={error?.fields?.how} hint="The steps your teammate should follow." />
+      <Field label="What to show (optional)" area rows="2" maxLength="300" value={form.proof} onChange={set('proof')} error={error?.fields?.proof} hint="The proof that it is done, like a file, a link or a screenshot." />
+      {shrink && <p className="hint">New tasks count toward progress, so this phase's percent goes down a little until the task is finished.</p>}
+      {error && !Object.keys(error.fields || {}).length && <Problem>{error.message}</Problem>}
+      <div className="row"><button className="btn" disabled={!!busy || form.title.trim().length < 3}>{busy ? 'Saving…' : t ? 'Save task' : 'Add task'}</button><button type="button" className="btn line" disabled={!!busy} onClick={() => onDone()}>Cancel</button></div>
+    </form>
   );
 }

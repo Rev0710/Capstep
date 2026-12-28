@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { api } from '../api.js';
-import { Field, Problem, useAction } from '../components/ui.jsx';
+import { ask, Field, Problem, useAction } from '../components/ui.jsx';
 
 export default function Details() {
   const { project, setProject } = useOutletContext();
@@ -47,7 +47,7 @@ function ClassSection({ project, setProject }) {
       <h2>Class section</h2>
       {s ? <>
         <p>This team is in <b>{s.name}</b>, with instructor <b>{s.instructorName}</b>. They can see your progress, tasks, proof and daily log, and can comment on tasks. They cannot change anything.</p>
-        {leader && <button className="link" disabled={!!busy} onClick={() => confirm(`Leave ${s.name}? ${s.instructorName} will no longer see this project.`) && run('leave')}>Leave this section</button>}
+        {leader && <button className="link" disabled={!!busy} onClick={() => ask(`Leave ${s.name}? ${s.instructorName} will no longer see this project.`, { yes: 'Leave section' }).then((ok) => ok && run('leave'))}>Leave this section</button>}
       </> : leader ? <form className="row join-row" onSubmit={(e) => { e.preventDefault(); run('join'); }}>
         <p className="hint">Did your instructor give you a section code? Type it here so they can follow your progress. This is optional.</p>
         <Field label="Section code" placeholder="ABC-234" autoComplete="off" maxLength="12" value={code} onChange={(e) => setCode(e.target.value)} error={error?.fields?.code} />

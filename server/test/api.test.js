@@ -200,9 +200,6 @@ test('admin can manage users and roadmaps, and old projects keep their weights',
   assert.equal((await admin('PUT', '/admin/templates/website', t)).status, 200);
   assert.equal((await stu('GET', `/projects/${before._id}`)).body.project.phases[0].weight, 15);
   assert.equal((await newProject(stu, { type: 'website' })).body.project.phases[0].weight, 25);
-  const { password } = (await admin('POST', `/admin/users/${id}/reset`)).body;
-  assert.equal((await stu('GET', '/auth/me')).status, 401);
-  assert.equal((await stu('POST', '/auth/login', { email: 'stu@gmail.com', password })).status, 200);
   await admin('PATCH', `/admin/users/${id}`, { active: false });
   assert.equal((await stu('GET', '/auth/me')).status, 401);
 });
@@ -321,4 +318,72 @@ test('a team has at most 10 people, and a teammate can leave', async () => {
   assert.equal((await last('DELETE', `/projects/${p._id}/members/${info.body.user.id}`)).status, 200);
   assert.equal((await last('GET', `/projects/${p._id}`)).status, 404);
   assert.equal((await extra('POST', `/projects/join/${code}`)).status, 200);
+});
+test('forgot password: the student asks, the admin gives a one-time code, the student sets a new password', async () => {
+  const [admin] = await signup('resetadmin@gmail.com');
+  await User.updateOne({ email: 'resetadmin@gmail.com' }, { role: 'admin' });
+  const [stu] = await signup('forgot@gmail.com');
+  const guest = client();
+
+  // Asking never shows whether an account exists.
+  const real = await guest('POST', '/auth/forgot', { email: 'forgot@gmail.com' });
+  const fake = await guest('POST', '/auth/forgot', { email: 'nobody-here@gmail.com' });
+  assert.equal(real.status, 200);
+  assert.deepEqual(real.body, fake.body);
+
+  // The admin sees the request, and only admins can create codes.
+  const list = (await admin('GET', '/admin/users')).body;
+  const request = list.requests.find((u) => u.email === 'forgot@gmail.com');
+  assert.ok(request.requestedAt);
+  assert.equal(list.requests.some((u) => u.email === 'nobody-here@gmail.com'), false);
+  assert.equal((await stu('POST', `/admin/users/${request.id}/reset`)).status, 403);
+  const { code, expiresAt } = (await admin('POST', `/admin/users/${request.id}/reset`)).body;
+  assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.ok(new Date(expiresAt) - Date.now() > 23 * 60 * 60_000);
+  assert.equal((await admin('GET', '/admin/users')).body.requests.length, 0);
+  // A code alone changes nothing: the old password still works.
+  assert.equal((await stu('GET', '/auth/me')).status, 200);
+  const saved = await User.findOne({ email: 'forgot@gmail.com' }).select('+resetCodeHash');
+  assert.ok(!saved.resetCodeHash.includes(code.replace('-', '')), 'the code is stored as a hash');
+
+  // Wrong codes fail with one message, and a weak new password is refused.
+  for (const bad of ['WRONG-CODE', '', 'ABC']) assert.equal((await guest('POST', '/auth/reset/check', { email: 'forgot@gmail.com', code: bad })).status, 400, bad);
+  assert.equal((await guest('POST', '/auth/reset/check', { email: 'nobody-here@gmail.com', code })).status, 400);
+  assert.equal((await guest('POST', '/auth/reset/check', { email: 'forgot@gmail.com', code: code.toLowerCase().replace('-', ' ') })).status, 200);
+  assert.equal((await guest('POST', '/auth/reset', { email: 'forgot@gmail.com', code, password: 'short' })).status, 400);
+
+  // The right code sets the new password, logs in, and signs out other devices.
+  const done = await guest('POST', '/auth/reset', { email: 'forgot@gmail.com', code, password: 'newthesis2027' });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.user.email, 'forgot@gmail.com');
+  assert.equal((await guest('GET', '/auth/me')).status, 200);
+  assert.equal((await stu('GET', '/auth/me')).status, 401);
+  assert.equal((await client()('POST', '/auth/login', { email: 'forgot@gmail.com', password: 'thesis2026a' })).status, 401);
+  assert.equal((await client()('POST', '/auth/login', { email: 'forgot@gmail.com', password: 'newthesis2027' })).status, 200);
+  // The code works only once.
+  assert.equal((await guest('POST', '/auth/reset', { email: 'forgot@gmail.com', code, password: 'another2028' })).status, 400);
+});
+test('a reset code ends after 5 wrong tries, after 24 hours, or when the admin cancels it', async () => {
+  const [admin] = await signup('resetadmin2@gmail.com');
+  await User.updateOne({ email: 'resetadmin2@gmail.com' }, { role: 'admin' });
+  const [, r] = await signup('tries@gmail.com');
+  const id = r.body.user.id;
+  const guest = client();
+  const check = (code) => guest('POST', '/auth/reset/check', { email: 'tries@gmail.com', code });
+
+  let { code } = (await admin('POST', `/admin/users/${id}/reset`)).body;
+  for (let i = 0; i < 5; i++) assert.equal((await check('AAAA-AAAA')).status, 400);
+  assert.equal((await check(code)).status, 400, 'too many wrong tries');
+
+  ({ code } = (await admin('POST', `/admin/users/${id}/reset`)).body);
+  assert.equal((await check(code)).status, 200, 'a new code starts fresh');
+  await User.updateOne({ _id: id }, { resetCodeExpires: new Date(Date.now() - 1000) });
+  assert.equal((await check(code)).status, 400, 'expired');
+
+  ({ code } = (await admin('POST', `/admin/users/${id}/reset`)).body);
+  assert.ok((await admin('GET', '/admin/users?q=tries@')).body.users[0].codeUntil);
+  assert.equal((await admin('DELETE', `/admin/users/${id}/reset`)).status, 200);
+  assert.equal((await check(code)).status, 400, 'cancelled');
+  assert.equal((await admin('GET', '/admin/users?q=tries@')).body.users[0].codeUntil, null);
+  assert.equal((await admin('POST', `/admin/users/${(await User.findOne({ email: 'resetadmin2@gmail.com' }))._id}/reset`)).status, 400, 'not for your own account');
 });

@@ -88,6 +88,63 @@ router.post('/password', requireUser, byUser, async (req, res) => {
   res.json({ ok: true });
 });
 
+/* ---------- Forgot password ----------
+   1. The student asks for help with their Gmail. The answer never shows whether the account exists.
+   2. An admin creates a one-time code and gives it to the student in person or in a private message.
+   3. The student types the code, then chooses a new password. The code works once, for 24 hours, and 5 wrong tries end it. */
+const byForgot = rateLimit({
+  windowMs: 60 * 60_000,
+  limit: 5,
+  keyGenerator: (req) => `forgot:${String(req.body?.email || '').trim().toLowerCase().slice(0, 200)}`,
+  message: { error: 'You already asked several times. Please wait an hour, or talk to your admin.' },
+});
+const byCode = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 20,
+  keyGenerator: (req) => `code:${String(req.body?.email || '').trim().toLowerCase().slice(0, 200)}`,
+  message: { error: 'Too many tries. Please wait 15 minutes, then try again.' },
+});
+export const MAX_CODE_TRIES = 5;
+export const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+const code = z.string('Type the code from your admin.').transform(cleanCode).pipe(z.string().length(8, 'The code has 8 letters and numbers, such as ABCD-2345.'));
+const badCode = 'This code is not correct, or it has expired. Check it, or ask your admin for a new one.';
+
+router.post('/forgot', byForgot, async (req, res) => {
+  const data = parse(z.object({ email }), req.body);
+  await User.updateOne({ email: data.email, active: true }, { resetRequestedAt: new Date() });
+  res.json({ ok: true });
+});
+
+// Finds the account only when the code is right. Every wrong try counts.
+async function checkCode(data) {
+  const user = await User.findOne({ email: data.email }).select('+resetCodeHash +passwordHash');
+  const usable = user?.active && user.resetCodeHash && user.resetCodeExpires > new Date() && user.resetTries < MAX_CODE_TRIES;
+  // Always compare, so the answer time does not show whether the account exists.
+  const ok = await bcrypt.compare(data.code, usable ? user.resetCodeHash : fakeHash);
+  if (usable && ok) return user;
+  if (usable) await User.updateOne({ _id: user._id }, { $inc: { resetTries: 1 } });
+  throw new HttpError(400, badCode, { code: badCode });
+}
+
+router.post('/reset/check', byCode, async (req, res) => {
+  await checkCode(parse(z.object({ email, code }), req.body));
+  res.json({ ok: true });
+});
+
+router.post('/reset', byCode, async (req, res) => {
+  const data = parse(z.object({ email, code, password }), req.body);
+  const user = await checkCode(data);
+  user.passwordHash = await bcrypt.hash(data.password, HASH_ROUNDS);
+  user.tokenVersion += 1; // signs out every other device
+  user.resetCodeHash = undefined;
+  user.resetCodeExpires = undefined;
+  user.resetRequestedAt = undefined;
+  user.resetTries = 0;
+  await user.save();
+  startSession(res, user);
+  res.json({ user: publicUser(user) });
+});
+
 // Deletes the account and its own projects. Work in a team project stays with the team, without the name.
 router.post('/delete', requireUser, byUser, async (req, res) => {
   const data = parse(z.object({ current: z.string('Type your current password.').max(200) }), req.body);

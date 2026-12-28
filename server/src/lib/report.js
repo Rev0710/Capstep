@@ -6,10 +6,10 @@ import { getProgress } from './progress.js';
 import { methods } from '../data/templates.js';
 
 const asset = (name) => fileURLToPath(new URL(`../../assets/${name}`, import.meta.url));
-const NAVY = '#12203a';
-const AMBER = '#f2a516';
-const LIGHT = '#f7f8fa';
-const LINE = '#d0d3d9';
+const NAVY = '#0e1f33';
+const SKY = '#0a84ff';
+const LIGHT = '#f7f9fc';
+const LINE = '#d2d7e5';
 
 const longDate = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' }) : '');
 export const fileName = (p) => p.title.normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 50) || 'project';
@@ -97,7 +97,7 @@ export async function reportPdf(r, project, studentName) {
   // Cover band
   doc.rect(0, 0, doc.page.width, 214).fill(NAVY);
   doc.save().translate(M - 3, 34).scale(0.14);
-  doc.path('M128 28L232 80L128 132L24 80Z').fill(AMBER);
+  doc.path('M128 28L232 80L128 132L24 80Z').fill(SKY);
   doc.path('M84 124L128 146L172 124V152H196V188H220V224H36V188H60V152H84Z').fill(LIGHT);
   doc.restore();
   doc.font('bold').fontSize(14).fillColor(LIGHT).text('Capstep', M + 40, 44);
@@ -107,7 +107,7 @@ export async function reportPdf(r, project, studentName) {
   while (size > 14 && doc.fontSize(size).heightOfString(r.title, { width: W - 130 }) > 72) size -= 1;
   doc.fillColor(LIGHT).text(r.title, M, 96, { width: W - 130 });
   doc.font('body').fontSize(11).text(`${r.type}${r.installable ? ', installable' : ''}. Development model: ${r.method}.`, M, 182, { width: W - 130 });
-  doc.font('bold').fontSize(46).fillColor(AMBER).text(`${r.progress.percent}%`, M, 110, { width: W, align: 'right' });
+  doc.font('bold').fontSize(46).fillColor(SKY).text(`${r.progress.percent}%`, M, 110, { width: W, align: 'right' });
   doc.font('body').fontSize(11).fillColor(LIGHT).text('complete', M, 162, { width: W, align: 'right' });
   doc.y = 236;
 
@@ -136,13 +136,13 @@ export async function reportPdf(r, project, studentName) {
     doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.7).strokeColor(LINE).stroke();
     row([p.title, null, String(p.weight), String(p.points)], 'body', y + 7);
     doc.roundedRect(cols[1], y + 9, 110, 8, 4).fill(LINE);
-    if (p.percent) doc.roundedRect(cols[1], y + 9, Math.max(8, 1.1 * p.percent), 8, 4).fill(AMBER);
+    if (p.percent) doc.roundedRect(cols[1], y + 9, Math.max(8, 1.1 * p.percent), 8, 4).fill(SKY);
     doc.font('body').fontSize(10).fillColor(NAVY).text(`${p.percent}%`, cols[1] + 118, y + 7, { width: 50 });
     doc.y = y + 25;
   }
   room(28);
   const totalY = doc.y;
-  doc.rect(M, totalY, W, 24).fill(AMBER);
+  doc.rect(M, totalY, W, 24).fill(SKY);
   row(['Total', null, '100', String(r.progress.exact)], 'bold', totalY + 7);
   doc.y = totalY + 32;
 

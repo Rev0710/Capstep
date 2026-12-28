@@ -19,6 +19,7 @@ const Join = lazy(() => import('./pages/Join.jsx'));
 const Details = lazy(() => import('./pages/Details.jsx'));
 const Account = lazy(() => import('./pages/Account.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
+const Forgot = lazy(() => import('./pages/Forgot.jsx'));
 
 function Private({ admin }) {
   const { user, offline, retry } = useSession();
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/privacy" element={<Privacy />} />
+        <Route path="/forgot" element={<Forgot />} />
         <Route element={<Private />}>
           <Route element={<Shell />}>
             <Route path="/app" element={<Projects />} />

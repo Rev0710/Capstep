@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, useParams } from 'react-router-dom';
 import { api, niceDate } from '../api.js';
+
+const niceDateTime = (d) => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 import { useSession } from '../session.jsx';
 import { Field, Guide, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
 
@@ -39,10 +41,11 @@ function Users() {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const { data, error, load } = useLoad(`/admin/users?q=${encodeURIComponent(query)}`);
-  const [temp, setTemp] = useState(null);
+  const [code, setCode] = useState(null);
   const act = useAction(async (what, u) => {
-    setTemp(null);
-    if (what === 'reset') setTemp({ name: u.name, password: (await api.post(`/admin/users/${u.id}/reset`)).password });
+    setCode(null);
+    if (what === 'reset') setCode({ name: u.name, ...(await api.post(`/admin/users/${u.id}/reset`)) });
+    if (what === 'cancel') await api.del(`/admin/users/${u.id}/reset`);
     if (what === 'active') await api.patch(`/admin/users/${u.id}`, { active: !u.active });
     if (what === 'role') await api.patch(`/admin/users/${u.id}`, { role: u.role === 'admin' ? 'user' : 'admin' });
     await load();
@@ -50,8 +53,13 @@ function Users() {
   return <>
     <form className="search" onSubmit={(e) => { e.preventDefault(); setQuery(q); }}><Field label="Find a user by name or email" type="search" value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn line">Search</button></form>
     <Problem>{act.error?.message || error}</Problem>
-    {temp && <div className="notice" role="status"><p><b>Temporary password for {temp.name}: <code>{temp.password}</code></b></p><p>Give it to them in person or in a private message. It is shown only once. Ask them to change it on the Account page.</p></div>}
-    {!data ? !error && <Loading /> : <div className="scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>{data.users.map((u) => <tr key={u.id}><th scope="row">{u.name}</th><td>{u.email}</td><td>{u.role === 'admin' ? 'Admin' : 'User'}</td><td>{u.active ? 'Active' : 'Turned off'}</td><td>{u.id === me.id ? 'This is you' : <div className="row tight"><button className="link" disabled={!!act.busy} onClick={() => confirm(`Give ${u.name} a new temporary password? They will be signed out.`) && act.run('reset', u)}>Reset password</button><button className="link" disabled={!!act.busy} onClick={() => (!u.active || confirm(`Turn off the account of ${u.name}?`)) && act.run('active', u)}>{u.active ? 'Turn off' : 'Turn on'}</button><button className="link" disabled={!!act.busy} onClick={() => confirm(u.role === 'admin' ? `Remove admin access from ${u.name}?` : `Make ${u.name} an admin? They will be able to manage users and roadmaps.`) && act.run('role', u)}>{u.role === 'admin' ? 'Remove admin' : 'Make admin'}</button></div>}</td></tr>)}</tbody></table>{data.users.length === 0 && <p>No user matches that search.</p>}</div>}
+    {code && <div className="notice code-card anim-in" role="status"><p>Reset code for <b>{code.name}</b></p><p className="big-code"><code>{code.code}</code></p><p>Give it to them in person or in a private message. It works once, until {niceDateTime(code.expiresAt)}, and is shown only now. They type it on the <b>Forgot password</b> page. Their old password works until then.</p><button className="btn line small" onClick={() => setCode(null)}>Done, I gave it to them</button></div>}
+    {data?.requests?.length > 0 && <section className="requests anim-in" aria-labelledby="req-title">
+      <h2 id="req-title">Password requests ({data.requests.length})</h2>
+      <p className="hint">These students asked for a reset code on the Forgot password page. Check who is asking before you create a code.</p>
+      <ul>{data.requests.map((u) => <li key={u.id}><div><b>{u.name}</b><span>{u.email}</span><span className="hint">Asked {niceDateTime(u.requestedAt)}</span></div><div className="row tight"><button className="btn small" disabled={!!act.busy || !u.active || u.id === me.id} onClick={() => act.run('reset', u)}>Create code</button><button className="link" disabled={!!act.busy} onClick={() => act.run('cancel', u)}>Turn down</button></div></li>)}</ul>
+    </section>}
+    {!data ? !error && <Loading /> : <div className="scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>{data.users.map((u) => <tr key={u.id}><th scope="row">{u.name}</th><td>{u.email}</td><td>{u.role === 'admin' ? 'Admin' : 'User'}</td><td>{u.active ? 'Active' : 'Turned off'}{u.codeUntil && <><br /><span className="hint">Code until {niceDateTime(u.codeUntil)}</span></>}{u.requestedAt && <><br /><span className="hint">Asked for a code</span></>}</td><td>{u.id === me.id ? 'This is you' : <div className="row tight">{u.active && <button className="link" disabled={!!act.busy} onClick={() => confirm(`Create a one-time reset code for ${u.name}? Their current password keeps working until they use it.`) && act.run('reset', u)}>{u.codeUntil ? 'New reset code' : 'Reset code'}</button>}{u.codeUntil && <button className="link" disabled={!!act.busy} onClick={() => act.run('cancel', u)}>Stop code</button>}<button className="link" disabled={!!act.busy} onClick={() => (!u.active || confirm(`Turn off the account of ${u.name}?`)) && act.run('active', u)}>{u.active ? 'Turn off' : 'Turn on'}</button><button className="link" disabled={!!act.busy} onClick={() => confirm(u.role === 'admin' ? `Remove admin access from ${u.name}?` : `Make ${u.name} an admin? They will be able to manage users and roadmaps.`) && act.run('role', u)}>{u.role === 'admin' ? 'Remove admin' : 'Make admin'}</button></div>}</td></tr>)}</tbody></table>{data.users.length === 0 && <p>No user matches that search.</p>}</div>}
   </>;
 }
 

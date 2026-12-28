@@ -5,6 +5,7 @@ import '@fontsource-variable/archivo/standard.css';
 import './styles.css';
 import App from './App.jsx';
 import { SessionProvider } from './session.jsx';
+import { startMotion } from './motion.js';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -15,3 +16,4 @@ createRoot(document.getElementById('root')).render(
     </BrowserRouter>
   </StrictMode>,
 );
+startMotion(document.getElementById('root'));

@@ -11,6 +11,11 @@ const userSchema = new Schema(
     // Goes up when the password changes, which signs out every other device.
     tokenVersion: { type: Number, default: 0 },
     consentAt: Date,
+    // Forgot password: the student asks, an admin creates a one-time code, the student uses it.
+    resetRequestedAt: Date,
+    resetCodeHash: { type: String, select: false },
+    resetCodeExpires: Date,
+    resetTries: { type: Number, default: 0 },
   },
   { timestamps: true },
 );

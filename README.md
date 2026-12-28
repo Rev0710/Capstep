@@ -108,7 +108,9 @@ In the `server` folder, set `TEST_MONGODB_URI` to an **empty test database** and
 ## 6. Known limits of this version
 
 - New accounts need a Gmail address. To change this rule, edit it in `server/src/routes/auth.js` and `client/src/pages/Entry.jsx`.
-- There is no email service yet. Emails are not verified, and an admin resets forgotten passwords.
+- There is no email service yet, so emails are not verified.
+- **Forgot password:** the student asks on the Forgot password page. An admin opens **Admin, Users**, creates a one-time code and gives it to them in person or in a private message. The code works once, for 24 hours, and stops after 5 wrong tries. The old password keeps working until the code is used.
+- **Design:** the colors are in one place, at the top of `client/src/styles.css`. The animations are in `client/src/motion.js`, use anime.js, and turn off on devices set to reduce motion.
 - Screenshots are saved in MongoDB, up to 3 for each task. Move them to file storage if you grow.
 - Backups depend on your MongoDB plan. Check yours before real students use the system.
 - Teammates see each other's changes when they open the page or come back to the tab, not live while typing.

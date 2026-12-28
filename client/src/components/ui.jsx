@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { countUp, rise } from '../motion.js';
 
 export function Logo({ size = 32, word = true, onLight = false }) {
   return (
     <span className="logo">
       <svg width={size} height={size} viewBox="16 20 224 212" aria-hidden="true">
-        <path d="M128 28L232 80L128 132L24 80Z" fill="var(--amber)" />
+        <path d="M128 28L232 80L128 132L24 80Z" fill="var(--sky)" />
         <path d="M84 124L128 146L172 124V152H196V188H220V224H36V188H60V152H84Z" fill={onLight ? 'var(--navy)' : 'var(--light)'} />
       </svg>
       {word && <span>Capstep</span>}
@@ -13,7 +14,7 @@ export function Logo({ size = 32, word = true, onLight = false }) {
 }
 
 export const Check = ({ size = 26 }) => (
-  <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="13" fill="var(--amber)" /><path d="M7.5 13.5l4 4 7-8" fill="none" stroke="var(--navy)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="13" fill="var(--sky)" /><path d="M7.5 13.5l4 4 7-8" fill="none" stroke="var(--navy)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
 );
 export const Circle = ({ size = 26, alert }) => (
   <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.5" fill="none" stroke="currentColor" strokeWidth="2.5" />{alert && <path d="M13 7v7M13 18v.5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />}</svg>
@@ -22,11 +23,19 @@ export const Circle = ({ size = 26, alert }) => (
 export function Ring({ percent, size = 148 }) {
   const r = 62;
   const c = 2 * Math.PI * r;
+  // Counts up from 0 the first time, then from the old number when progress changes.
+  const [shown, setShown] = useState(0);
+  const last = useRef(0);
+  useEffect(() => {
+    const stop = countUp(last.current, percent, setShown);
+    last.current = percent;
+    return stop;
+  }, [percent]);
   return (
     <svg className="ring" width={size} height={size} viewBox="0 0 148 148" role="img" aria-label={`${percent} percent complete`}>
       <circle cx="74" cy="74" r={r} fill="none" stroke="var(--ring-rest, var(--light))" strokeWidth="20" />
-      <circle cx="74" cy="74" r={r} fill="none" stroke="var(--amber)" strokeWidth="20" strokeDasharray={`${(c * percent) / 100} ${c}`} transform="rotate(-90 74 74)" />
-      <text x="74" y="74" textAnchor="middle" dominantBaseline="central" fill="currentColor">{percent}%</text>
+      <circle cx="74" cy="74" r={r} fill="none" stroke="var(--sky)" strokeWidth="20" strokeLinecap={shown > 0 && shown < 100 ? 'round' : 'butt'} strokeDasharray={`${(c * shown) / 100} ${c}`} transform="rotate(-90 74 74)" />
+      <text x="74" y="74" textAnchor="middle" dominantBaseline="central" fill="currentColor" aria-hidden="true">{shown}%</text>
     </svg>
   );
 }
@@ -44,7 +53,7 @@ export const Problem = ({ children, onRetry, retryLabel = 'Try again' }) =>
 export function Confirm({ title, children, yes, no = 'Cancel', busy, error, onYes, onClose }) {
   const box = useRef(null);
   const id = useId();
-  useEffect(() => { box.current.showModal(); }, []);
+  useEffect(() => { box.current.showModal(); rise(box.current); }, []);
   return (
     <dialog ref={box} className="confirm" aria-labelledby={id} onClose={onClose} onCancel={(e) => { if (busy) e.preventDefault(); }}>
       <h2 id={id}>{title}</h2>

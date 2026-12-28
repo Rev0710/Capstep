@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { api, niceDate } from '../api.js';
 import { useSession } from '../session.jsx';
 import { Bar, Loading, Problem, useTitle } from '../components/ui.jsx';
@@ -7,6 +7,7 @@ import { Bar, Loading, Problem, useTitle } from '../components/ui.jsx';
 export default function Projects() {
   useTitle('My projects');
   const { user } = useSession();
+  const notice = useLocation().state?.notice; // for example, after a new password
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
   const load = useCallback(() => { setError(''); api.get('/projects').then((r) => setList(r.projects)).catch((e) => setError(e.message)); }, []);
@@ -14,6 +15,7 @@ export default function Projects() {
   return (
     <main className="page">
       <div className="head"><h1>Hello, {user.name.split(' ')[0]}</h1>{list?.length > 0 && <div className="row"><Link className="btn" to="/app/new">New project</Link><Link className="btn line" to="/join">Join a team</Link></div>}</div>
+      {notice && <p className="notice anim-in" role="status">{notice}</p>}
       <Problem onRetry={load}>{error}</Problem>
       {!list && !error && <Loading />}
       {list?.length === 0 && (

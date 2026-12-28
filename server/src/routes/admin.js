@@ -23,8 +23,17 @@ router.get('/overview', async (req, res) => {
 router.get('/users', async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const filter = q ? { $or: [{ name: { $regex: q, $options: 'i' } }, { email: { $regex: q, $options: 'i' } }] } : {};
-  const users = await User.find(filter).sort('-createdAt').limit(100);
-  res.json({ users: users.map((u) => ({ id: u._id, name: u.name, email: u.email, role: u.role, active: u.active, createdAt: u.createdAt })) });
+  const now = new Date();
+  const [users, requests] = await Promise.all([
+    User.find(filter).sort('-createdAt').limit(100),
+    User.find({ resetRequestedAt: { $ne: null } }).sort('resetRequestedAt').limit(50),
+  ]);
+  const row = (u) => ({
+    id: u._id, name: u.name, email: u.email, role: u.role, active: u.active, createdAt: u.createdAt,
+    requestedAt: u.resetRequestedAt || null,
+    codeUntil: u.resetCodeExpires > now ? u.resetCodeExpires : null,
+  });
+  res.json({ users: users.map(row), requests: requests.map(row) });
 });
 
 router.patch('/users/:id', async (req, res) => {
@@ -37,17 +46,32 @@ router.patch('/users/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-// For students who forgot their password. The admin sees the temporary password once.
-router.post('/users/:id/reset', async (req, res) => {
+// Forgot password: creates a one-time code. The admin sees it once and gives it to the student.
+// The old password keeps working until the student uses the code.
+const CODE_HOURS = 24;
+const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0, O, 1, I or L, because they look alike
+async function findOther(req) {
   if (String(req.user._id) === req.params.id) throw new HttpError(400, 'Change your own password on the Account page.');
   const user = await User.findById(checkId(req.params.id));
   if (!user) throw new HttpError(404, 'We could not find that user.');
-  const letters = 'abcdefghjkmnpqrstuvwxyz';
-  const temporary = `${Array.from({ length: 10 }, () => letters[randomInt(letters.length)]).join('')}${randomInt(100, 1000)}`;
-  user.passwordHash = await bcrypt.hash(temporary, 12);
-  user.tokenVersion += 1;
+  return user;
+}
+router.post('/users/:id/reset', async (req, res) => {
+  const user = await findOther(req);
+  if (!user.active) throw new HttpError(400, 'Turn this account on first.');
+  const code = Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
+  user.resetCodeHash = await bcrypt.hash(code, 10);
+  user.resetCodeExpires = new Date(Date.now() + CODE_HOURS * 60 * 60_000);
+  user.resetTries = 0;
+  user.resetRequestedAt = undefined;
   await user.save();
-  res.json({ password: temporary });
+  res.json({ code: `${code.slice(0, 4)}-${code.slice(4)}`, expiresAt: user.resetCodeExpires });
+});
+// Turns down a request, or stops a code that was not used yet.
+router.delete('/users/:id/reset', async (req, res) => {
+  const user = await findOther(req);
+  await User.updateOne({ _id: user._id }, { $unset: { resetRequestedAt: 1, resetCodeHash: 1, resetCodeExpires: 1 }, resetTries: 0 });
+  res.json({ ok: true });
 });
 
 router.get('/templates', async (req, res) => res.json({ templates: await Template.find().sort('order').lean() }));

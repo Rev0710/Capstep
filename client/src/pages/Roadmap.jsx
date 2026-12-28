@@ -3,6 +3,7 @@ import { useOutletContext, useSearchParams } from 'react-router-dom';
 import { api, niceDate, shrinkImage } from '../api.js';
 import AskGuide from '../components/AskGuide.jsx';
 import { Check, Circle, Field, Guide, Problem, useAction } from '../components/ui.jsx';
+import { pop } from '../motion.js';
 
 export default function Roadmap() {
   const { project, setProject, reload } = useOutletContext();
@@ -33,10 +34,14 @@ export default function Roadmap() {
 }
 
 function Task({ t, phase, project, setProject, reload, open, toggle }) {
+  // The check mark bounces in when the task becomes done, not on every visit.
+  const mark = useRef(null);
+  const was = useRef(t.status);
+  useEffect(() => { if (t.status === 'done' && was.current !== 'done') pop(mark.current?.querySelector('svg')); was.current = t.status; }, [t.status]);
   const state = { done: t.countedAnyway ? 'Done, AI suggested changes' : 'Done', needs_fix: 'Needs a fix', todo: `+${phase.perTask}%` }[t.status];
   return (
     <li id={`task-${t._id}`} className={`task ${open ? 'is-open' : ''}`}>
-      <button className="task-head" aria-expanded={open} onClick={toggle}>{t.status === 'done' ? <Check /> : <Circle alert={t.status === 'needs_fix'} />}<span>{t.title}</span><b>{state}</b></button>
+      <button className="task-head" ref={mark} aria-expanded={open} onClick={toggle}>{t.status === 'done' ? <Check /> : <Circle alert={t.status === 'needs_fix'} />}<span>{t.title}</span><b>{state}</b></button>
       {open && <TaskBody {...{ t, phase, project, setProject, reload }} />}
     </li>
   );

@@ -91,7 +91,7 @@ export function Login() {
         <button className="btn wide" disabled={!!busy}>{busy ? 'Logging in…' : 'Log in'}</button>
       </form>
       <p>New to Capstep? <Link to="/signup" state={{ from: state?.from }}>Create an account</Link></p>
-      <p>Forgot your password? Ask your Capstep admin for a temporary one.</p>
+      <p><Link to="/forgot">Forgot your password?</Link></p>
     </Frame>
   );
 }

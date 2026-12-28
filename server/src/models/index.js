@@ -8,6 +8,9 @@ const userSchema = new Schema(
     passwordHash: { type: String, required: true, select: false },
     role: { type: String, enum: ['user', 'instructor', 'admin'], default: 'user' },
     expertise: { type: String, default: '' }, // see data/expertise.js
+    // Profile picture: a small square JPG made in the browser. avatarAt changes the picture's address, so browsers fetch the new one.
+    avatar: { type: Buffer, select: false },
+    avatarAt: Date,
     active: { type: Boolean, default: true },
     // Goes up when the password changes, which signs out every other device.
     tokenVersion: { type: Number, default: 0 },
@@ -202,6 +205,29 @@ const sectionSchema = new Schema(
   { timestamps: true },
 );
 export const Section = model('Section', sectionSchema);
+
+// Team chat. A message has text, a picture, or a linked task (or text with a task).
+const messageSchema = new Schema(
+  {
+    project: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
+    author: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    text: { type: String, default: '' },
+    image: { type: Schema.Types.ObjectId, ref: 'Image' },
+    task: Schema.Types.ObjectId,
+    editedAt: Date, // shown as "edited"
+    deletedAt: Date, // an empty marker kept for a week, so open chats remove the message
+    changedAt: Date, // last edit or delete, for the regular check
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+messageSchema.index({ project: 1, _id: -1 });
+messageSchema.index({ project: 1, changedAt: 1 }, { sparse: true });
+export const Message = model('Message', messageSchema);
+// The newest message each person has seen, for the unread count.
+// last: the newest message they saw with the chat open. delivered: the newest one their app received.
+const chatSeenSchema = new Schema({ project: { type: Schema.Types.ObjectId, required: true }, user: { type: Schema.Types.ObjectId, required: true }, last: Schema.Types.ObjectId, delivered: Schema.Types.ObjectId });
+chatSeenSchema.index({ project: 1, user: 1 }, { unique: true });
+export const ChatSeen = model('ChatSeen', chatSeenSchema);
 export const Comment = model('Comment', commentSchema);
 export const Template = model('Template', templateSchema);
 export const Project = model('Project', projectSchema);

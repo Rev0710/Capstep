@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useSession } from '../session.jsx';
+import Avatar, { squarePicture } from '../components/Avatar.jsx';
 import { Field, Problem, useAction, useTitle } from '../components/ui.jsx';
 import { PasswordField, PasswordRules } from './Entry.jsx';
 import ExpertisePicker from '../components/Expertise.jsx';
@@ -23,6 +24,7 @@ export default function Account() {
   return (
     <main className="page narrow">
       <h1>Account</h1><p>{user.email}</p>
+      <ProfilePicture user={user} setUser={setUser} />
       <form onSubmit={submit(a)}><Field label="Full name" value={name} onChange={(e) => setName(e.target.value)} error={a.error?.message} /><div className="row"><button className="btn" disabled={!!a.busy}>Save name</button><span role="status">{saved === 'name' && 'Saved.'}</span></div></form>
       <form id="expertise" onSubmit={submit(x)}>
         <h2>Your expertise</h2>
@@ -43,5 +45,35 @@ export default function Account() {
         <button className="btn line" disabled={!confirmPw || !!c.busy}>Delete my account</button>
       </form>
     </main>
+  );
+}
+
+// Optional profile picture. It shows instead of your initials to your teammates.
+function ProfilePicture({ user, setUser }) {
+  const [note, setNote] = useState('');
+  const { run, busy, error } = useAction(async (what, file) => {
+    setNote('');
+    if (what === 'tooBig') throw new Error('That picture is over 5 MB. Choose a smaller one.');
+    if (what === 'upload') { setUser((await api.put('/auth/me/avatar', await squarePicture(file))).user); setNote('Saved. Your team sees it now.'); }
+    if (what === 'remove') { setUser((await api.del('/auth/me/avatar')).user); setNote('Removed. Your initials show again.'); }
+  });
+  const pick = (e) => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; run(file.size > 5 * 1024 * 1024 ? 'tooBig' : 'upload', file); };
+  return (
+    <section className="panel profile-picture" aria-labelledby="pic-title">
+      <Avatar name={user.name} src={user.avatar} className="big" />
+      <div>
+        <h2 id="pic-title">Profile picture</h2>
+        <p className="hint">Optional. A square from the middle of your photo is used. JPG, PNG or WebP, up to 5 MB.</p>
+        <div className="row">
+          <label className={`btn line small${busy ? ' is-busy' : ''}`}>
+            <input className="sr" type="file" accept="image/jpeg,image/png,image/webp" disabled={!!busy} onChange={pick} />
+            {busy === 'upload' ? 'Uploading…' : user.avatar ? 'Change picture' : 'Choose a picture'}
+          </label>
+          {user.avatar && <button type="button" className="link" disabled={!!busy} onClick={() => run('remove')}>Remove</button>}
+        </div>
+        <Problem>{error?.message}</Problem>
+        <p role="status" className="hint">{note}</p>
+      </div>
+    </section>
   );
 }

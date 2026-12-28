@@ -833,3 +833,118 @@ test('instructors create class sections, teams join with the code, and the instr
   await other('POST', '/sections', { name: 'BSCS 4B' });
   assert.ok((await boss('GET', '/sections')).body.sections.some((s) => s.name === 'BSCS 4B' && s.instructorName));
 });
+
+const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 1, 2, 3]);
+const rawPost = (c, method, path, body) => c(method, path, body, { 'Content-Type': 'image/jpeg' });
+
+test('profile pictures: upload, show with the team, replace and remove', async () => {
+  const [ana, anaInfo] = await signup('pic.ana@gmail.com', { name: 'Ana Pic' });
+  const [ben] = await signup('pic.ben@gmail.com');
+  assert.equal(anaInfo.body.user.avatar, '');
+  assert.equal((await rawPost(ana, 'PUT', '/auth/me/avatar', Buffer.from('not a picture'))).status, 400);
+  const up = await rawPost(ana, 'PUT', '/auth/me/avatar', jpg);
+  assert.equal(up.status, 200);
+  assert.match(up.body.user.avatar, /^\/api\/users\/[a-f0-9]{24}\/avatar\?v=\d+$/);
+  const url = up.body.user.avatar.replace(/^\/api/, '');
+  const pic = await ben('GET', url);
+  assert.equal(pic.status, 200);
+  assert.equal(pic.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await client()('GET', url)).status, 401, 'needs a login');
+  const p = (await newProject(ana)).body.project;
+  assert.equal(p.people[0].avatar, up.body.user.avatar);
+  const gone = await ana('DELETE', '/auth/me/avatar');
+  assert.equal(gone.body.user.avatar, '');
+  assert.equal((await ben('GET', url)).status, 404);
+});
+
+test('team chat: members talk, pictures and tasks, unread counts, deleting, and outsiders are kept out', async () => {
+  const [lead] = await signup('chat.lead@gmail.com', { name: 'Lea Lead' });
+  const [mem] = await signup('chat.mem@gmail.com', { name: 'Max Mem' });
+  const [out] = await signup('chat.out@gmail.com');
+  const p = (await newProject(lead)).body.project;
+  const joinCode = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  assert.equal((await mem('POST', `/projects/join/${joinCode}`)).status, 200);
+  const base = `/projects/${p._id}/chat`;
+
+  assert.equal((await out('GET', base)).status, 404);
+  assert.equal((await out('POST', base, { text: 'hi' })).status, 404);
+  assert.equal((await lead('POST', base, { text: '   ' })).status, 400);
+  const first = await lead('POST', base, { text: 'Hello team!' });
+  assert.equal(first.status, 201);
+  assert.deepEqual([first.body.message.by, first.body.message.mine, first.body.message.text], ['Lea Lead', true, 'Hello team!']);
+  const withTask = await lead('POST', base, { text: 'Please check this one', task: String(p.tasks[0]._id) });
+  assert.equal(withTask.body.message.task.title, p.tasks[0].title);
+  const pic = await rawPost(lead, 'POST', `${base}/images`, jpg);
+  assert.equal(pic.status, 201);
+  assert.equal((await mem('GET', pic.body.message.image.replace(/^\/api/, ''))).status, 200);
+
+  // The member sees 3 unread, in the project view too, until they open the chat.
+  assert.equal((await mem('GET', `${base}/unread`)).body.unread, 3);
+  assert.equal((await mem('GET', `/projects/${p._id}`)).body.project.chatUnread, 3);
+  const all = await mem('GET', base);
+  assert.deepEqual(all.body.messages.map((m) => m.mine), [false, false, false]);
+  assert.equal((await mem('GET', `${base}/unread`)).body.unread, 0);
+  const reply = await mem('POST', base, { text: 'On it.' });
+  const newer = await lead('GET', `${base}?after=${pic.body.message.id}`);
+  assert.deepEqual(newer.body.messages.map((m) => m.text), ['On it.']);
+
+  // Deleting: own messages, or any message for the leader.
+  assert.equal((await mem('DELETE', `${base}/${first.body.message.id}`)).status, 403);
+  assert.equal((await mem('DELETE', `${base}/${reply.body.message.id}`)).status, 200);
+  assert.equal((await lead('DELETE', `${base}/${pic.body.message.id}`)).status, 200);
+  assert.equal((await mem('GET', pic.body.message.image.replace(/^\/api/, ''))).status, 404, 'the picture goes too');
+  assert.deepEqual((await lead('GET', base)).body.messages.map((m) => m.text), ['Hello team!', 'Please check this one']);
+
+  // Deleting the project removes its chat.
+  await lead('DELETE', `/projects/${p._id}`);
+  const { Message } = await import('../src/models/index.js');
+  assert.equal(await Message.countDocuments({ project: p._id }), 0);
+});
+
+test('team chat: editing within 15 minutes, synced deletes, and sent/delivered/seen marks', async () => {
+  const [lead] = await signup('mark.lead@gmail.com', { name: 'Lea Lead' });
+  const [mem] = await signup('mark.mem@gmail.com', { name: 'Max Mem' });
+  const p = (await newProject(lead)).body.project;
+  const joinCode = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${joinCode}`);
+  const base = `/projects/${p._id}/chat`;
+  const { Message } = await import('../src/models/index.js');
+
+  // The leader opens the chat first, so later checks have a starting point.
+  const start = await lead('GET', base);
+  const since = start.body.now;
+  const sent = (await lead('POST', base, { text: 'Meeting at 3pm' })).body.message;
+  const other = (await lead('POST', base, { text: 'Bring the draft' })).body.message;
+  let r = (await lead('GET', base)).body.receipts;
+  assert.deepEqual(r.map((x) => [x.name, x.delivered, x.seen]), [['Max Mem', null, null]], 'only sent so far');
+
+  // The member's app checks from another page: delivered, not seen.
+  await mem('GET', `${base}/unread`);
+  r = (await lead('GET', base)).body.receipts[0];
+  assert.equal(String(r.delivered), String(other.id));
+  assert.equal(r.seen, null);
+  // The member opens the chat: seen.
+  await mem('GET', base);
+  r = (await lead('GET', base)).body.receipts[0];
+  assert.equal(String(r.seen), String(other.id));
+
+  // Editing: only the writer, only text, only within 15 minutes.
+  assert.equal((await mem('PATCH', `${base}/${sent.id}`, { text: 'hacked' })).status, 403);
+  assert.equal((await lead('PATCH', `${base}/${sent.id}`, { text: '  ' })).status, 400);
+  const edited = await lead('PATCH', `${base}/${sent.id}`, { text: 'Meeting at 4pm' });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.message.text, 'Meeting at 4pm');
+  assert.ok(edited.body.message.editedAt);
+  await Message.collection.updateOne({ _id: new Message.base.Types.ObjectId(String(other.id)) }, { $set: { createdAt: new Date(Date.now() - 16 * 60_000) } });
+  assert.match((await lead('PATCH', `${base}/${other.id}`, { text: 'late' })).body.error, /15 minutes/);
+
+  // The member's open chat learns about the edit and a delete at the next check.
+  await lead('DELETE', `${base}/${other.id}`);
+  const check = await mem('GET', `${base}?after=${other.id}&since=${encodeURIComponent(since)}`);
+  assert.deepEqual(check.body.changed.map((m) => m.text), ['Meeting at 4pm']);
+  assert.deepEqual(check.body.deleted.map(String), [String(other.id)]);
+  assert.equal((await lead('PATCH', `${base}/${other.id}`, { text: 'x' })).status, 404);
+  assert.equal((await lead('DELETE', `${base}/${other.id}`)).status, 404);
+  assert.deepEqual((await mem('GET', base)).body.messages.map((m) => m.text), ['Meeting at 4pm']);
+  assert.equal((await mem('GET', `${base}/unread`)).body.unread, 0, 'deleted messages are not unread');
+});

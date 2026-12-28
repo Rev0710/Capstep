@@ -47,7 +47,8 @@ export function requireAdmin(req, res, next) {
   if (!req.mfa) throw new HttpError(403, 'For safety, admin pages need two-step login. Log out, then log in again to set it up.', { code: 'needs_2fa' });
   next();
 }
-export const publicUser = (u) => ({ id: String(u._id), name: u.name, email: u.email, role: u.role, expertise: u.expertise || '', twoFactorOn: !!u.twoFactorOn, emailVerified: u.emailVerified !== false });
+export const avatarUrl = (id, at) => (at ? `/api/users/${id}/avatar?v=${new Date(at).getTime()}` : '');
+export const publicUser = (u) => ({ id: String(u._id), name: u.name, email: u.email, role: u.role, expertise: u.expertise || '', twoFactorOn: !!u.twoFactorOn, emailVerified: u.emailVerified !== false, avatar: avatarUrl(u._id, u.avatarAt) });
 
 // Projects open only after the email is confirmed (when email checks are on).
 export function requireVerified(req, res, next) {

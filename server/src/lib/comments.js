@@ -20,7 +20,7 @@ export async function commentSummary(projectId) {
 export async function listComments(projectId, taskId, me) {
   const list = await Comment.find({ project: projectId, task: taskId }).sort('createdAt').lean();
   const names = await namesOf(list.map((c) => c.author));
-  return list.map((c) => ({ _id: c._id, text: c.text, at: c.createdAt, fromAdviser: c.fromAdviser, by: c.fromAdviser ? c.adviserName : names(c.author), mine: !!me && String(c.author) === String(me) }));
+  return list.map((c) => ({ _id: c._id, text: c.text, at: c.createdAt, fromAdviser: c.fromAdviser, by: c.fromAdviser ? c.adviserName : names(c.author), ...(me && !c.fromAdviser ? { avatar: names.avatar(c.author) } : {}), mine: !!me && String(c.author) === String(me) }));
 }
 
 export async function addComment(project, task, fields, body) {

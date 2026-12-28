@@ -7,6 +7,8 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { Project, Template, Log, Image, Comment, Section } from '../models/index.js';
 import { cleanSectionCode } from './sections.js';
+import { unreadCount } from './chat.js';
+import { Message, ChatSeen } from '../models/index.js';
 import { commentSummary, listComments, addComment } from '../lib/comments.js';
 import { HttpError, parse, checkId } from '../lib/http.js';
 import { getProgress } from '../lib/progress.js';
@@ -62,12 +64,13 @@ async function view(p, user) {
     ...project,
     tasks: project.tasks.map((t) => ({ ...t, completedByName: t.completedBy ? names(t.completedBy) : '', assigneeName: t.assignee ? names(t.assignee) : '' })),
     // teamRole is the leader's choice, or else the person's own expertise. chosenRole is only the leader's choice.
-    people: [{ id: owner, name: names(owner), role: 'owner', chosenRole: project.ownerRole, expertise: names.expertise(owner), teamRole: project.ownerRole || names.expertise(owner) }, ...members.map((m) => ({ id: m.user, name: names(m.user), role: 'member', chosenRole: m.role, expertise: names.expertise(m.user), teamRole: m.role || names.expertise(m.user), joinedAt: m.joinedAt }))],
+    people: [{ id: owner, name: names(owner), avatar: names.avatar(owner), role: 'owner', chosenRole: project.ownerRole, expertise: names.expertise(owner), teamRole: project.ownerRole || names.expertise(owner) }, ...members.map((m) => ({ id: m.user, name: names(m.user), avatar: names.avatar(m.user), role: 'member', chosenRole: m.role, expertise: names.expertise(m.user), teamRole: m.role || names.expertise(m.user), joinedAt: m.joinedAt }))],
     me: { id: user._id, role },
     ...(role === 'owner' ? { joinCode, adviserToken } : {}),
     adviserOn: !!adviserToken,
     section: inSection ? { name: inSection.name, instructorName: (await namesOf([inSection.instructor]))(inSection.instructor) } : null,
     comments: await commentSummary(p._id),
+    chatUnread: await unreadCount(p._id, user),
     progress: getProgress(p),
     ai: aiReady(),
   };
@@ -131,7 +134,7 @@ router.delete('/:id/section', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   const project = await openAsOwner(req);
-  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id })]);
+  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id })]);
   await project.deleteOne();
   res.json({ ok: true });
 });
@@ -371,7 +374,7 @@ router.get('/:id/logs', async (req, res) => {
   const project = await open(req);
   const logs = await Log.find({ project: project._id }).sort('-date -createdAt').lean();
   const names = await namesOf(logs.map((l) => l.owner));
-  res.json({ logs: logs.map(({ owner, ...l }) => ({ ...l, by: names(owner), mine: String(owner) === String(req.user._id) })) });
+  res.json({ logs: logs.map(({ owner, ...l }) => ({ ...l, by: names(owner), avatar: names.avatar(owner), mine: String(owner) === String(req.user._id) })) });
 });
 function readLog(project, body) {
   const data = parse(logSchema, body);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useParams, Link } from 'react-router-dom';
 import { api } from '../api.js';
 import ProjectNav from '../components/ProjectNav.jsx';
+import { setUnread } from '../chatUnread.js';
 import { Loading, Problem, useTitle } from '../components/ui.jsx';
 
 export default function Project() {
@@ -17,6 +18,13 @@ export default function Project() {
     return () => document.removeEventListener('visibilitychange', refresh);
   }, [id]);
   useTitle(project?.title);
+  // Unread chat messages: from the project, then a light check every 30 seconds while the tab is open.
+  useEffect(() => { if (project) setUnread(id, project.chatUnread || 0); }, [id, project]);
+  useEffect(() => {
+    const check = () => { if (document.visibilityState === 'visible' && !location.pathname.endsWith('/chat')) api.get(`/projects/${id}/chat/unread`).then((r) => setUnread(id, r.unread)).catch(() => {}); };
+    const timer = setInterval(check, 30_000);
+    return () => clearInterval(timer);
+  }, [id]);
   if (error) return <main className="page"><Problem onRetry={error.status === 404 ? undefined : load}>{error.message}</Problem><Link to="/app">Back to my projects</Link></main>;
   if (!project) return <Loading />;
   return (

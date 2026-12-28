@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { User, Project, Log, Template, AiUsage, IssueReport, AdminLog } from '../models/index.js';
 import { audit } from '../lib/audit.js';
+import { avatarUrl } from '../lib/auth.js';
 import { showReport } from './reports.js';
 import { reportStatuses } from '../data/issues.js';
 import { HttpError, parse, checkId } from '../lib/http.js';
@@ -70,6 +71,7 @@ router.get('/users', async (req, res) => {
     requestedAt: u.resetRequestedAt || null,
     codeUntil: u.resetCodeExpires > now ? u.resetCodeExpires : null,
     twoFactorOn: !!u.twoFactorOn,
+    avatar: avatarUrl(u._id, u.avatarAt),
   });
   res.json({ users: users.map(row), requests: requests.map(row) });
 });

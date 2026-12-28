@@ -1,8 +1,8 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { User, Project, Log, Image, AiUsage, IssueReport, ReportImage, Comment, Section } from '../models/index.js';
+import { User, Project, Log, Image, AiUsage, IssueReport, ReportImage, Comment, Section, Message, ChatSeen } from '../models/index.js';
 import { HttpError, parse } from '../lib/http.js';
 import { startSession, endSession, requireUser, publicUser, twoFactorTicket, readTicket } from '../lib/auth.js';
 import { newSecret, checkCode as checkTotp, otpauthUrl } from '../lib/totp.js';
@@ -180,6 +180,23 @@ router.post('/verify/resend', requireUser, byResend, async (req, res) => {
   res.json({ ok: true });
 });
 
+/* ---------- Profile picture ---------- */
+// The app crops and shrinks the photo to a 256 px JPG first, so the server only stores small files.
+const isJpeg = (b) => Buffer.isBuffer(b) && b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+const byAvatar = rateLimit({ windowMs: 60 * 60_000, limit: 20, keyGenerator: (req) => `avatar:${req.user._id}`, message: { error: 'You changed your picture many times. Please wait an hour.' } });
+router.put('/me/avatar', requireUser, byAvatar, express.raw({ type: 'image/jpeg', limit: '200kb' }), async (req, res) => {
+  if (!isJpeg(req.body)) throw new HttpError(400, 'That file is not a picture we can read. Try a JPG or PNG.');
+  req.user.avatar = req.body;
+  req.user.avatarAt = new Date();
+  await req.user.save();
+  res.json({ user: publicUser(req.user) });
+});
+router.delete('/me/avatar', requireUser, async (req, res) => {
+  await User.updateOne({ _id: req.user._id }, { $unset: { avatar: 1, avatarAt: 1 } });
+  req.user.avatarAt = undefined;
+  res.json({ user: publicUser(req.user) });
+});
+
 router.post('/logout', (req, res) => {
   endSession(res);
   res.json({ ok: true });
@@ -282,7 +299,7 @@ router.post('/delete', requireUser, byUser, async (req, res) => {
     const others = project.members.filter((m) => String(m.user) !== String(owner));
     if (String(project.owner) === String(owner)) {
       if (!others.length) {
-        await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id })]);
+        await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id })]);
         await project.deleteOne();
         continue;
       }
@@ -296,6 +313,10 @@ router.post('/delete', requireUser, byUser, async (req, res) => {
     for (const t of project.tasks) if (String(t.assignee) === String(owner)) { t.assignee = undefined; t.dueDate = ''; }
     await project.save();
   }
+  // Their chat messages and chat pictures go too.
+  const sent = await Message.find({ author: owner }).select('image').lean();
+  await Image.deleteMany({ _id: { $in: sent.map((m) => m.image).filter(Boolean) } });
+  await Promise.all([Message.deleteMany({ author: owner }), ChatSeen.deleteMany({ user: owner })]);
   // An instructor's sections go too; their teams simply leave the section.
   const sections = await Section.find({ instructor: owner }).select('_id').lean();
   await Project.updateMany({ section: { $in: sections.map((s) => s._id) } }, { $unset: { section: 1 } });

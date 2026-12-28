@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import ProjectNav from './ProjectNav.jsx';
+import Avatar from './Avatar.jsx';
 import { useSession } from '../session.jsx';
 import { api } from '../api.js';
 import { Confirm, Logo, useAction } from './ui.jsx';
@@ -53,7 +54,7 @@ export default function Shell() {
           {(user.role === 'instructor' || user.role === 'admin') && <NavLink to="/sections">Sections</NavLink>}
           {user.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
           <NavLink to="/help" aria-label={unread ? `Help, ${unread} new ${unread === 1 ? 'answer' : 'answers'}` : undefined}>Help{unread > 0 && <span className="dot-badge" aria-hidden="true">{unread}</span>}</NavLink>
-          <NavLink to="/account">Account</NavLink>
+          <NavLink to="/account" className="account-link"><Avatar name={user.name} src={user.avatar} className="tiny" />Account</NavLink>
           {install && <button onClick={install}>Install app</button>}
           <button onClick={() => { setError(null); setAsking(true); }}>Log out</button>
         </nav>

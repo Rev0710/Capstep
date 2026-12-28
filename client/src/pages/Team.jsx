@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { EXPERTISE } from '../components/Expertise.jsx';
+import Avatar from '../components/Avatar.jsx';
 import { api, niceDate } from '../api.js';
 import { Confirm, Guide, Problem, useAction } from '../components/ui.jsx';
 
@@ -95,7 +96,7 @@ export default function Team() {
         <section className="panel">
           <h2>People ({project.people.length} of 10)</h2>
           <ul className="people">{project.people.map((p) => (
-            <li key={p.id}><span className="avatar" aria-hidden="true">{p.name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span><div><b>{p.name}{p.id === project.me.id && ' (you)'}</b><p className="hint">{p.role === 'owner' ? 'Started the project' : `Joined ${niceDate(p.joinedAt)}`}{tasksOf(p.id) ? ` · ${tasksOf(p.id)} assigned ${tasksOf(p.id) === 1 ? 'task' : 'tasks'}` : ''}</p>
+            <li key={p.id}><Avatar name={p.name} src={p.avatar} /><div><b>{p.name}{p.id === project.me.id && ' (you)'}</b><p className="hint">{p.role === 'owner' ? 'Started the project' : `Joined ${niceDate(p.joinedAt)}`}{tasksOf(p.id) ? ` · ${tasksOf(p.id)} assigned ${tasksOf(p.id) === 1 ? 'task' : 'tasks'}` : ''}</p>
                 <Role project={project} person={p} setProject={setProject} leader={owner} /></div>
               <span className={`badge ${p.role === 'owner' ? 'complete' : 'locked'}`}>{p.role === 'owner' ? 'Leader' : 'Member'}</span>
               {p.role !== 'owner' && (owner || p.id === project.me.id) && <button className="link" onClick={() => { setError(null); setAsking(p); }}>{p.id === project.me.id ? 'Leave project' : 'Remove'}</button>}

@@ -15,6 +15,8 @@ import admin from './routes/admin.js';
 import reports from './routes/reports.js';
 import adviser from './routes/adviser.js';
 import sections from './routes/sections.js';
+import chat from './routes/chat.js';
+import users from './routes/users.js';
 
 export function createApp() {
   const app = express();
@@ -42,7 +44,9 @@ export function createApp() {
 
   app.use('/api/auth', auth);
   app.use('/api/templates', requireUser, templates);
+  app.use('/api/projects/:id/chat', requireUser, requireVerified, chat);
   app.use('/api/projects', requireUser, requireVerified, projects);
+  app.use('/api/users', requireUser, users);
   app.use('/api/reports', requireUser, reports);
   app.use('/api/adviser/:token', adviser); // no login: the secret link is the key
   app.use('/api/sections', requireUser, sections);

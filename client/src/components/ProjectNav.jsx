@@ -1,9 +1,11 @@
 import { NavLink } from 'react-router-dom';
+import { useUnread } from '../chatUnread.js';
 
 const icon = (d) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const sections = [
   ['', 'Dashboard', 'M4 13h6V4H4zM14 20h6V11h-6zM4 20h6v-3H4zM14 7h6V4h-6z'],
   ['roadmap', 'Roadmap', 'M4 20h4v-5h5v-5h5V4h2'],
+  ['chat', 'Chat', 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5'],
   ['calendar', 'Calendar', 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01'],
   ['daily', 'Daily log', 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4'],
   ['tools', 'Tools', 'M8 7l-5 5 5 5M16 7l5 5-5 5'],
@@ -12,9 +14,10 @@ const sections = [
 
 // The project sections, used by the side panel on wide screens and the phone menu.
 export default function ProjectNav({ id, className = 'side-nav' }) {
+  const unread = useUnread(id);
   return (
     <ul className={className}>
-      {sections.map(([to, title, d]) => <li key={title}><NavLink to={`/app/p/${id}${to ? `/${to}` : ''}`} end={!to}>{icon(d)}<span>{title}</span></NavLink></li>)}
+      {sections.map(([to, title, d]) => <li key={title}><NavLink to={`/app/p/${id}${to ? `/${to}` : ''}`} end={!to} aria-label={to === 'chat' && unread ? `Chat, ${unread} unread` : undefined}>{icon(d)}<span>{title}</span>{to === 'chat' && unread > 0 && <span className="dot-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</NavLink></li>)}
     </ul>
   );
 }

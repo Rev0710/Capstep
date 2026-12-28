@@ -2,6 +2,7 @@
 import PDFDocument from 'pdfkit';
 import { fileURLToPath } from 'node:url';
 import { Log, Image, User } from '../models/index.js';
+import { avatarUrl } from './auth.js';
 import { getProgress } from './progress.js';
 import { methods } from '../data/templates.js';
 
@@ -17,10 +18,11 @@ export const fileName = (p) => p.title.normalize('NFKD').replace(/[^\w]+/g, '-')
 // Looks up names once. A person who deleted their account has no name anymore.
 export async function namesOf(ids) {
   const wanted = [...new Set(ids.filter(Boolean).map(String))];
-  const users = await User.find({ _id: { $in: wanted } }).select('name expertise');
+  const users = await User.find({ _id: { $in: wanted } }).select('name expertise avatarAt');
   const map = new Map(users.map((u) => [String(u._id), u]));
   const names = (id) => map.get(String(id))?.name || 'Former member';
   names.expertise = (id) => map.get(String(id))?.expertise || '';
+  names.avatar = (id) => avatarUrl(id, map.get(String(id))?.avatarAt);
   return names;
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 import { api, due, niceDate, shrinkImage, today } from '../api.js';
 import AskGuide from '../components/AskGuide.jsx';
+import Comments from '../components/Comments.jsx';
 import { Bar, Check, Circle, Field, Guide, Problem, useAction } from '../components/ui.jsx';
 import { pop } from '../motion.js';
 
@@ -53,16 +54,21 @@ function Task({ t, phase, project, setProject, reload, open, toggle }) {
   const state = { done: t.countedAnyway ? 'Done, AI suggested changes' : 'Done', needs_fix: 'Needs a fix', todo: `+${phase.perTask}%` }[t.status];
   return (
     <li id={`task-${t._id}`} className={`task ${open ? 'is-open' : ''}`}>
-      <button className="task-head" ref={mark} aria-expanded={open} onClick={toggle}>{t.status === 'done' ? <Check /> : <Circle alert={t.status === 'needs_fix'} />}<span>{t.title}{t.assignee && <Assigned t={t} me={project.me.id} />}</span><b className={`state ${t.status}`}>{state}</b></button>
+      <button className="task-head" ref={mark} aria-expanded={open} onClick={toggle}>{t.status === 'done' ? <Check /> : <Circle alert={t.status === 'needs_fix'} />}<span>{t.title}{(t.assignee || project.comments?.[t._id]) && <small className="assigned">{t.assignee && <Assigned t={t} me={project.me.id} />}<Talk c={project.comments?.[t._id]} /></small>}</span><b className={`state ${t.status}`}>{state}</b></button>
       {open && <TaskBody {...{ t, phase, project, setProject, reload }} />}
     </li>
   );
 }
 
+function Talk({ c }) {
+  if (!c) return null;
+  return <span className={`talk ${c.waiting ? 'waiting' : ''}`}>{c.waiting ? 'Adviser comment' : `${c.count} ${c.count === 1 ? 'comment' : 'comments'}`}</span>;
+}
+
 function Assigned({ t, me }) {
   const d = due(t);
   const when = d.finished ? (d.late ? 'Finished late' : 'On time') : d.late ? `Late by ${-d.days} ${d.days === -1 ? 'day' : 'days'}` : d.days === 0 ? 'Due today' : `Due ${niceDate(t.dueDate)}`;
-  return <small className="assigned"><span className="who">{t.assignee === me ? 'You' : t.assigneeName}</span><span className={`due ${d.late ? 'late' : d.finished ? 'ok' : d.days <= 2 ? 'soon' : ''}`}>{when}</span></small>;
+  return <><span className="who">{t.assignee === me ? 'You' : t.assigneeName}</span><span className={`due ${d.late ? 'late' : d.finished ? 'ok' : d.days <= 2 ? 'soon' : ''}`}>{when}</span></>;
 }
 
 // Only the leader sees this. One person per task, always with a due date.
@@ -143,6 +149,12 @@ function TaskBody({ t, phase, project, setProject, reload }) {
         <p role="status">{saved || (t.status === 'done' && t.completedAt ? `Finished on ${niceDate(t.completedAt)}${t.completedByName && project.people.length > 1 ? ` by ${t.completedByName}` : ''}.` : '')}</p>
         <AskGuide project={project} task={t._id} />
       </>}
+      {(project.adviserOn || project.comments?.[t._id] || project.people.length > 1) && <Comments
+        load={() => api.get(`${base}/comments`)}
+        send={(text) => api.post(`${base}/comments`, { text })}
+        onSent={(r) => setProject(r.project)}
+        placeholder={project.comments?.[t._id]?.waiting ? 'Reply to your adviser' : 'Write a comment for your team or adviser'}
+      />}
     </div>
   );
 }

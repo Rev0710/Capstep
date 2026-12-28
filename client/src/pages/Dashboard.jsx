@@ -26,6 +26,8 @@ export default function Dashboard() {
   const leader = project.me.role === 'owner';
   const assigned = project.tasks.filter((t) => t.assignee && t.status !== 'done' && (leader || t.assignee === project.me.id)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const late = assigned.filter((t) => due(t).late).length;
+  // Tasks where the newest comment is from the adviser, so the team should reply.
+  const feedback = project.tasks.filter((t) => project.comments?.[t._id]?.waiting);
 
   // The latest finished tasks and logs, newest first.
   const activity = [
@@ -43,6 +45,11 @@ export default function Dashboard() {
           {next ? <><p className="next"><b>{next.status === 'needs_fix' ? 'Fix next:' : 'Next step:'}</b> {next.title}</p><Link className="btn" to={`roadmap?task=${next._id}`}>Open this step</Link></> : <Link className="btn" to="report">Open the panel report</Link>}
         </div>
       </section>
+
+      {feedback.length > 0 && <section className="panel adviser-feedback">
+        <div className="panel-head"><h2>Your adviser left feedback</h2><span className="pill">{feedback.length} {feedback.length === 1 ? 'task' : 'tasks'}</span></div>
+        <ul className="due-list">{feedback.map((t) => <li key={t._id}><Link to={`roadmap?task=${t._id}`}><b>{t.title}</b><span>Open the task to read it and reply</span></Link><span className="when">Reply →</span></li>)}</ul>
+      </section>}
 
       <ul className="kpis" aria-label="Project numbers">
         <li><span>Tasks done</span><b>{p.doneTasks}<small> / {p.totalTasks}</small></b></li>

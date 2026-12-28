@@ -6,6 +6,9 @@ import './styles.css';
 import App from './App.jsx';
 import { SessionProvider } from './session.jsx';
 import { startMotion } from './motion.js';
+import { startMonitor } from './monitor.js';
+
+startMonitor();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

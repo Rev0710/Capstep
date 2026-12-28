@@ -6,12 +6,25 @@ const userSchema = new Schema(
     name: { type: String, required: true },
     email: { type: String, required: true, unique: true, lowercase: true },
     passwordHash: { type: String, required: true, select: false },
-    role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    role: { type: String, enum: ['user', 'instructor', 'admin'], default: 'user' },
     expertise: { type: String, default: '' }, // see data/expertise.js
     active: { type: Boolean, default: true },
     // Goes up when the password changes, which signs out every other device.
     tokenVersion: { type: Number, default: 0 },
+    // Wrong passwords in a row. After MAX_TRIES the account waits until lockedUntil.
+    failedLogins: { type: Number, default: 0 },
+    // Two-step login with an authenticator app. Required for admins.
+    twoFactorOn: { type: Boolean, default: false },
+    twoFactorSecret: { type: String, select: false },
+    twoFactorPending: { type: String, select: false }, // shown during setup, saved only after a correct code
+    twoFactorLastStep: { type: Number, default: -1 }, // a code can be used only once
+    backupCodes: { type: [String], select: false }, // hashed, each works once
+    lockedUntil: Date,
     consentAt: Date,
+    // Email check at sign-up. Accounts from before it existed count as checked.
+    emailVerified: { type: Boolean, default: true },
+    verifyTokenHash: { type: String, select: false },
+    verifyExpires: Date,
     // Forgot password: the student asks, an admin creates a one-time code, the student uses it.
     resetRequestedAt: Date,
     resetCodeHash: { type: String, select: false },
@@ -71,6 +84,10 @@ const projectSchema = new Schema(
     // The owner is the team leader. Their role in the team, such as Project Manager.
     ownerRole: { type: String, default: '' },
     joinCode: { type: String, default: '', index: true },
+    // A secret link the leader sends the adviser. Anyone with it can read the project and comment, nothing else.
+    adviserToken: { type: String, default: '', index: true },
+    // The class section the leader joined with the instructor's code.
+    section: { type: Schema.Types.ObjectId, ref: 'Section', index: true },
     title: { type: String, required: true },
     description: { type: String, default: '' },
     type: { type: String, required: true },
@@ -146,7 +163,46 @@ aiUsageSchema.index({ user: 1, day: 1 }, { unique: true });
 
 projectSchema.index({ 'members.user': 1 });
 
+// A comment on one task, from the adviser (by name, through the secret link) or from a team member.
+const commentSchema = new Schema(
+  {
+    project: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    task: { type: Schema.Types.ObjectId, required: true },
+    author: { type: Schema.Types.ObjectId, ref: 'User' },
+    adviserName: { type: String, default: '' },
+    fromAdviser: { type: Boolean, default: false },
+    text: { type: String, required: true },
+  },
+  { timestamps: true },
+);
+
+// What admins changed, for accountability. The app only adds entries; nobody can edit or delete them here.
+const adminLogSchema = new Schema(
+  {
+    actor: { type: Schema.Types.ObjectId, ref: 'User' },
+    actorName: String, // kept, so the entry still reads well if the account is deleted
+    action: { type: String, required: true },
+    target: { type: String, default: '' },
+    details: { type: String, default: '' },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+adminLogSchema.index({ createdAt: -1 });
+
 export const User = model('User', userSchema);
+export const AdminLog = model('AdminLog', adminLogSchema);
+
+// A class, such as "BSIT 4A". Its instructor sees the progress of every team that joins with the code.
+const sectionSchema = new Schema(
+  {
+    name: { type: String, required: true },
+    instructor: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    code: { type: String, required: true, unique: true },
+  },
+  { timestamps: true },
+);
+export const Section = model('Section', sectionSchema);
+export const Comment = model('Comment', commentSchema);
 export const Template = model('Template', templateSchema);
 export const Project = model('Project', projectSchema);
 export const Log = model('Log', logSchema);

@@ -11,10 +11,10 @@ const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(
 export default function Admin() {
   useTitle('Admin');
   const { tab = 'overview' } = useParams();
-  const Page = { overview: Overview, users: Users, reports: Reports, roadmaps: Roadmaps }[tab] || Overview;
+  const Page = { overview: Overview, users: Users, reports: Reports, roadmaps: Roadmaps, activity: Activity }[tab] || Overview;
   return (
     <main className="page"><div className="head"><div><p className="eyebrow">Admin console</p><h1>Admin</h1></div></div>
-      <nav className="subtabs" aria-label="Admin"><NavLink to="/admin" end>Overview</NavLink><NavLink to="/admin/users">Users</NavLink><NavLink to="/admin/reports">Reports</NavLink><NavLink to="/admin/roadmaps">Roadmaps</NavLink></nav>
+      <nav className="subtabs" aria-label="Admin"><NavLink to="/admin" end>Overview</NavLink><NavLink to="/admin/users">Users</NavLink><NavLink to="/admin/reports">Reports</NavLink><NavLink to="/admin/roadmaps">Roadmaps</NavLink><NavLink to="/admin/activity">Activity</NavLink></nav>
       <Page />
     </main>
   );
@@ -51,7 +51,8 @@ function Users() {
     if (what === 'reset') setCode({ name: u.name, ...(await api.post(`/admin/users/${u.id}/reset`)) });
     if (what === 'cancel') await api.del(`/admin/users/${u.id}/reset`);
     if (what === 'active') await api.patch(`/admin/users/${u.id}`, { active: !u.active });
-    if (what === 'role') await api.patch(`/admin/users/${u.id}`, { role: u.role === 'admin' ? 'user' : 'admin' });
+    if (what === 'role') await api.patch(`/admin/users/${u.id}`, { role: u.next });
+    if (what === '2fa') await api.del(`/admin/users/${u.id}/two-factor`);
     await load();
   });
   return <>
@@ -63,8 +64,34 @@ function Users() {
       <p className="hint">These students asked for a reset code on the Forgot password page. Check who is asking before you create a code.</p>
       <ul>{data.requests.map((u) => <li key={u.id}><div><b>{u.name}</b><span>{u.email}</span><span className="hint">Asked {niceDateTime(u.requestedAt)}</span></div><div className="row tight"><button className="btn small" disabled={!!act.busy || !u.active || u.id === me.id} onClick={() => act.run('reset', u)}>Create code</button><button className="link" disabled={!!act.busy} onClick={() => act.run('cancel', u)}>Turn down</button></div></li>)}</ul>
     </section>}
-    {!data ? !error && <Loading /> : <section className="panel"><div className="panel-head"><h2>All users</h2><span className="hint">{data.users.length} shown</span></div><div className="scroll"><table className="admin-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>{data.users.map((u) => <tr key={u.id}><th scope="row"><div className="who-cell"><span className="avatar" aria-hidden="true">{initials(u.name)}</span><div><b>{u.name}</b><span className="hint">{u.email}</span></div></div></th><td><span className={`badge ${u.role === 'admin' ? 'complete' : 'locked'}`}>{u.role === 'admin' ? 'Admin' : 'User'}</span></td><td><span className={`status ${u.active ? 'on' : 'off'}`}>{u.active ? 'Active' : 'Turned off'}</span>{u.codeUntil && <><br /><span className="hint">Code until {niceDateTime(u.codeUntil)}</span></>}{u.requestedAt && <><br /><span className="hint">Asked for a code</span></>}</td><td>{u.id === me.id ? 'This is you' : <div className="row tight">{u.active && <button className="link" disabled={!!act.busy} onClick={() => confirm(`Create a one-time reset code for ${u.name}? Their current password keeps working until they use it.`) && act.run('reset', u)}>{u.codeUntil ? 'New reset code' : 'Reset code'}</button>}{u.codeUntil && <button className="link" disabled={!!act.busy} onClick={() => act.run('cancel', u)}>Stop code</button>}<button className="link" disabled={!!act.busy} onClick={() => (!u.active || confirm(`Turn off the account of ${u.name}?`)) && act.run('active', u)}>{u.active ? 'Turn off' : 'Turn on'}</button><button className="link" disabled={!!act.busy} onClick={() => confirm(u.role === 'admin' ? `Remove admin access from ${u.name}?` : `Make ${u.name} an admin? They will be able to manage users and roadmaps.`) && act.run('role', u)}>{u.role === 'admin' ? 'Remove admin' : 'Make admin'}</button></div>}</td></tr>)}</tbody></table>{data.users.length === 0 && <p>No user matches that search.</p>}</div></section>}
+    {!data ? !error && <Loading /> : <section className="panel"><div className="panel-head"><h2>All users</h2><span className="hint">{data.users.length} shown</span></div><div className="scroll"><table className="admin-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>{data.users.map((u) => <tr key={u.id}><th scope="row"><div className="who-cell"><span className="avatar" aria-hidden="true">{initials(u.name)}</span><div><b>{u.name}</b><span className="hint">{u.email}</span></div></div></th><td>{u.id === me.id ? <span className="badge complete">Admin</span> : <select className="role-select" aria-label={`Role of ${u.name}`} value={u.role} disabled={!!act.busy} onChange={(e) => { const next = e.target.value; if (confirm(ROLE_ASK[next](u.name))) act.run('role', { ...u, next }); }}>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}{u.role === 'admin' && <><br /><span className="hint">{u.twoFactorOn ? 'Two-step login on' : 'Sets up two-step login at next login'}</span></>}</td><td><span className={`status ${u.active ? 'on' : 'off'}`}>{u.active ? 'Active' : 'Turned off'}</span>{u.codeUntil && <><br /><span className="hint">Code until {niceDateTime(u.codeUntil)}</span></>}{u.requestedAt && <><br /><span className="hint">Asked for a code</span></>}</td><td>{u.id === me.id ? 'This is you' : <div className="row tight">{u.active && <button className="link" disabled={!!act.busy} onClick={() => confirm(`Create a one-time reset code for ${u.name}? Their current password keeps working until they use it.`) && act.run('reset', u)}>{u.codeUntil ? 'New reset code' : 'Reset code'}</button>}{u.codeUntil && <button className="link" disabled={!!act.busy} onClick={() => act.run('cancel', u)}>Stop code</button>}<button className="link" disabled={!!act.busy} onClick={() => (!u.active || confirm(`Turn off the account of ${u.name}?`)) && act.run('active', u)}>{u.active ? 'Turn off' : 'Turn on'}</button>{u.twoFactorOn && <button className="link" disabled={!!act.busy} onClick={() => confirm(`Reset two-step login for ${u.name}? Do this only if they lost their phone and backup codes, and you checked it is really them. They will be logged out and set it up again at their next login.`) && act.run('2fa', u)}>Reset two-step login</button>}</div>}</td></tr>)}</tbody></table>{data.users.length === 0 && <p>No user matches that search.</p>}</div></section>}
   </>;
+}
+
+const ROLES = { user: 'Student', instructor: 'Instructor', admin: 'Admin' };
+const ROLE_ASK = {
+  user: (n) => `Make ${n} a student? They lose any instructor or admin access.`,
+  instructor: (n) => `Make ${n} an instructor? They can create class sections and see the progress of the teams that join them.`,
+  admin: (n) => `Make ${n} an admin? They can manage every user and roadmap, and must set up two-step login.`,
+};
+
+function Activity() {
+  const [entries, setEntries] = useState(null);
+  const [more, setMore] = useState(false);
+  const { run, busy, error } = useAction(async (before) => {
+    const r = await api.get(`/admin/activity${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+    setEntries((old) => (before ? [...old, ...r.entries] : r.entries));
+    setMore(r.more);
+  });
+  useEffect(() => { run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <section className="panel">
+    <div className="panel-head"><h2>Admin activity</h2><span className="hint">Newest first. Entries cannot be changed or deleted.</span></div>
+    <Problem>{error?.message}</Problem>
+    {!entries ? !error && <Loading /> : entries.length === 0 ? <p>Changes by admins, such as new roles, reset codes and roadmap edits, will appear here.</p> : <ol className="activity-list">
+      {entries.map((e) => <li key={e.id}><time dateTime={e.at}>{niceDateTime(e.at)}</time><div><p><b>{e.actorName}</b> · {e.action}</p>{e.target && <p>{e.target}</p>}{e.details && <p className="hint">{e.details}</p>}</div></li>)}
+    </ol>}
+    {more && <button className="btn line" disabled={!!busy} onClick={() => run(entries.at(-1).at)}>{busy ? 'Loading…' : 'Show older'}</button>}
+  </section>;
 }
 
 const STATUS = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' };

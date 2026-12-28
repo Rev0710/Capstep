@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useSession } from '../session.jsx';
 import { Bar, Check, Circle, Field, Loading, Logo, Problem, Ring, useAction, useTitle } from '../components/ui.jsx';
 import ExpertisePicker from '../components/Expertise.jsx';
+import TwoFactor from '../components/TwoFactor.jsx';
 
 export const passwordRules = [
   ['8 to 64 characters', (p) => p.length >= 8 && p.length <= 64],
@@ -114,12 +115,22 @@ export function Login() {
   const { state } = useLocation();
   const [from] = useState(state?.from || '/app'); // the page they wanted before we asked them to log in
   const [f, setF] = useState({ email: '', password: '' });
-  const { run, busy, error } = useAction(async () => setUser((await api.post('/auth/login', f)).user));
+  const [step, setStep] = useState(null); // admins: the two-step login screen
+  const { run, busy, error } = useAction(async () => {
+    const r = await api.post('/auth/login', f);
+    if (r.twoFactor) { setStep(r); setF({ ...f, password: '' }); } else setUser(r.user);
+  });
   if (user === undefined) return <Loading />;
   if (user) return <Navigate to={from} replace />;
+  if (step) return (
+    <Frame title={step.twoFactor === 'setup' ? 'Set up two-step login' : 'Two-step login'} side="Admin accounts can see every student, so they need a code from your phone too.">
+      <TwoFactor step={step} onDone={setUser} onCancel={() => setStep(null)} />
+    </Frame>
+  );
   return (
     <Frame title="Log in" side="Welcome back. Your next step is waiting for you.">
       <form noValidate onSubmit={(ev) => { ev.preventDefault(); run(); }}>
+        {state?.notice && !error && <p className="notice" role="status">{state.notice}</p>}
         <Problem>{error?.message || offline}</Problem>
         <Field label="Email" type="email" autoComplete="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         <PasswordField autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />

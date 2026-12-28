@@ -6,12 +6,15 @@ import { rateLimit } from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { config } from './config.js';
 import { HttpError } from './lib/http.js';
-import { requireUser, requireAdmin } from './lib/auth.js';
+import { reportError } from './lib/monitor.js';
+import { requireUser, requireAdmin, requireVerified } from './lib/auth.js';
 import auth from './routes/auth.js';
 import projects from './routes/projects.js';
 import templates from './routes/templates.js';
 import admin from './routes/admin.js';
 import reports from './routes/reports.js';
+import adviser from './routes/adviser.js';
+import sections from './routes/sections.js';
 
 export function createApp() {
   const app = express();
@@ -39,8 +42,10 @@ export function createApp() {
 
   app.use('/api/auth', auth);
   app.use('/api/templates', requireUser, templates);
-  app.use('/api/projects', requireUser, projects);
+  app.use('/api/projects', requireUser, requireVerified, projects);
   app.use('/api/reports', requireUser, reports);
+  app.use('/api/adviser/:token', adviser); // no login: the secret link is the key
+  app.use('/api/sections', requireUser, sections);
   app.use('/api/admin', requireUser, requireAdmin, admin);
 
   app.use((req, res) => res.status(404).json({ error: 'We could not find that.' }));
@@ -51,6 +56,7 @@ export function createApp() {
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'That file is too large.' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'That request could not be read.' });
     console.error(err);
+    reportError(err, req);
     res.status(500).json({ error: 'Something went wrong on our side. Please try again.' });
   });
   return app;

@@ -50,6 +50,7 @@ export default function Shell() {
           <div className="drawer-head"><Logo /><button className="drawer-close" aria-label="Close menu">✕</button></div>
           {inProject && <div className="drawer-project"><p className="side-label">This project</p><ProjectNav id={inProject} /><p className="side-label">Account</p></div>}
           <NavLink to="/app" end>Projects</NavLink>
+          {(user.role === 'instructor' || user.role === 'admin') && <NavLink to="/sections">Sections</NavLink>}
           {user.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
           <NavLink to="/help" aria-label={unread ? `Help, ${unread} new ${unread === 1 ? 'answer' : 'answers'}` : undefined}>Help{unread > 0 && <span className="dot-badge" aria-hidden="true">{unread}</span>}</NavLink>
           <NavLink to="/account">Account</NavLink>

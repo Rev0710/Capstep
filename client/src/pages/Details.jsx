@@ -27,7 +27,33 @@ export default function Details() {
         <Problem>{error?.message}</Problem>
         <div className="row"><button className="btn" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save details'}</button><span role="status">{saved}</span></div>
       </form>
+      <ClassSection project={project} setProject={setProject} />
       {project.me.role === 'owner' && <section className="danger"><h2>Delete this project</h2><p>This removes its tasks, proof, screenshots and daily log for everyone in the team. You cannot undo it, so download your report first.</p><button className="btn line" disabled={!!busy} onClick={() => prompt(`Type the project title to delete it:\n${project.title}`)?.trim() === project.title && run('remove')}>Delete project</button></section>}
     </main>
+  );
+}
+
+// The leader joins the instructor's class section with a code, so the instructor can follow the team.
+function ClassSection({ project, setProject }) {
+  const leader = project.me.role === 'owner';
+  const [code, setCode] = useState('');
+  const { run, busy, error } = useAction(async (what) => {
+    if (what === 'join') { setProject((await api.post(`/projects/${project._id}/section`, { code })).project); setCode(''); }
+    if (what === 'leave') setProject((await api.del(`/projects/${project._id}/section`)).project);
+  });
+  const s = project.section;
+  return (
+    <section className="panel class-section">
+      <h2>Class section</h2>
+      {s ? <>
+        <p>This team is in <b>{s.name}</b>, with instructor <b>{s.instructorName}</b>. They can see your progress, tasks, proof and daily log, and can comment on tasks. They cannot change anything.</p>
+        {leader && <button className="link" disabled={!!busy} onClick={() => confirm(`Leave ${s.name}? ${s.instructorName} will no longer see this project.`) && run('leave')}>Leave this section</button>}
+      </> : leader ? <form className="row join-row" onSubmit={(e) => { e.preventDefault(); run('join'); }}>
+        <p className="hint">Did your instructor give you a section code? Type it here so they can follow your progress. This is optional.</p>
+        <Field label="Section code" placeholder="ABC-234" autoComplete="off" maxLength="12" value={code} onChange={(e) => setCode(e.target.value)} error={error?.fields?.code} />
+        <button className="btn line" disabled={!!busy || code.replace(/[^a-z0-9]/gi, '').length < 6}>{busy === 'join' ? 'Joining…' : 'Join section'}</button>
+      </form> : <p className="hint">Not in a class section. The team leader can join one with a code from your instructor.</p>}
+      <Problem>{!error?.fields?.code && error?.message}</Problem>
+    </section>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useSession } from '../session.jsx';
 import { Field, Loading, Problem, useAction } from '../components/ui.jsx';
@@ -10,6 +10,7 @@ const STEPS = ['Ask your admin', 'Type the code', 'New password'];
 // Forgot password: 1. ask the admin, 2. type the code from the admin, 3. choose a new password.
 export default function Forgot() {
   const { user, setUser } = useSession();
+  const go = useNavigate();
   const [step, setStep] = useState(0);
   const [done, setDone] = useState(false);
   const [sent, setSent] = useState(false);
@@ -18,7 +19,13 @@ export default function Forgot() {
   const { run, busy, error, setError } = useAction(async (what) => {
     if (what === 'ask') { await api.post('/auth/forgot', { email: f.email }); setSent(true); }
     if (what === 'check') { await api.post('/auth/reset/check', { email: f.email, code: f.code }); setStep(2); }
-    if (what === 'save') { const r = await api.post('/auth/reset', f); setDone(true); setUser(r.user); }
+    if (what === 'save') {
+      const r = await api.post('/auth/reset', f);
+      // Admins still need their authenticator code, so they log in again.
+      if (!r.user) return go('/login', { replace: true, state: { notice: 'Your new password is saved. Log in with it, then type the code from your authenticator app.' } });
+      setDone(true);
+      setUser(r.user);
+    }
   });
   if (user === undefined) return <Loading />;
   // After a new password: go to the projects with a message. Someone already logged in goes to the Account page instead.

@@ -7,9 +7,10 @@ process.env.JWT_SECRET = 'test-secret-test-secret-test-secret-1234';
 const { config } = await import('../src/config.js');
 const { createApp } = await import('../src/app.js');
 const { seedTemplates, removeLearnPhase, replaceAstro } = await import('../src/data/seed.js');
-const { User, Project, Template } = await import('../src/models/index.js');
+const { User, Project, Template, Comment } = await import('../src/models/index.js');
 const { getProgress } = await import('../src/lib/progress.js');
 const { readReview } = await import('../src/lib/ai.js');
+const totp = await import('../src/lib/totp.js');
 
 let server, base;
 before(async () => {
@@ -33,6 +34,16 @@ function client() {
   };
 }
 const signup = async (email, extra = {}) => { const c = client(); const r = await c('POST', '/auth/signup', { name: 'Ana Cruz', email, password: 'thesis2026a', consent: true, ...extra }); return [c, r]; };
+// An admin, logged in the real way: password, then setting up the authenticator app with a code.
+const signupAdmin = async (email, extra = {}) => {
+  const [, r] = await signup(email, extra);
+  await User.updateOne({ email }, { role: 'admin' });
+  const c = client();
+  const step1 = await c('POST', '/auth/login', { email, password: 'thesis2026a' });
+  const step2 = await c('POST', '/auth/2fa', { ticket: step1.body.ticket, code: totp.codeAt(step1.body.secret, totp.currentStep()) });
+  if (step2.status !== 200) throw new Error('admin login failed: ' + JSON.stringify(step2.body));
+  return [c, r, { secret: step1.body.secret, backupCodes: step2.body.backupCodes }];
+};
 const newProject = (c, extra = {}) => c('POST', '/projects', { title: 'Clinic booking', type: 'webapp', installable: true, method: 'agile', ...extra });
 
 test('password must have 8 to 64 characters, a letter and a number', async () => {
@@ -66,9 +77,26 @@ test('login works, hides the reason for failure and blocks many wrong tries', as
   assert.equal(good.status, 200);
   assert.match(good.headers.get('set-cookie'), /HttpOnly/);
   assert.equal((await c('POST', '/auth/login', { email: { $gt: '' }, password: 'x' })).status, 400);
-  let last;
-  for (let i = 0; i < 11; i++) last = await c('POST', '/auth/login', { email: 'login@gmail.com', password: 'nope12345' });
+  // 5 wrong in a row lock the account for 15 minutes, saved in the database.
+  for (let i = 0; i < 5; i++) await c('POST', '/auth/login', { email: 'login@gmail.com', password: 'nope12345' });
+  assert.ok((await User.findOne({ email: 'login@gmail.com' })).lockedUntil > new Date());
+  const last = await c('POST', '/auth/login', { email: 'login@gmail.com', password: 'thesis2026a' });
   assert.equal(last.status, 429);
+  assert.match(last.body.error, /Try again in 1[45] minutes/);
+  // Emails without an account get the same answer, so the lock does not reveal who has an account.
+  for (let i = 0; i < 5; i++) await c('POST', '/auth/login', { email: 'ghost@gmail.com', password: 'nope12345' });
+  assert.match((await c('POST', '/auth/login', { email: 'ghost@gmail.com', password: 'nope12345' })).body.error, /Too many wrong tries. Try again in/);
+});
+test('a lockout saved in the database still works after a restart, and a reset code ends it', async () => {
+  await signup('locked@gmail.com');
+  await User.updateOne({ email: 'locked@gmail.com' }, { lockedUntil: new Date(Date.now() + 3 * 60_000) });
+  const r = await client()('POST', '/auth/login', { email: 'locked@gmail.com', password: 'thesis2026a' });
+  assert.equal(r.status, 429);
+  assert.match(r.body.error, /Try again in 3 minutes/);
+  await User.updateOne({ email: 'locked@gmail.com' }, { lockedUntil: new Date(Date.now() - 1000), failedLogins: 2 });
+  assert.equal((await client()('POST', '/auth/login', { email: 'locked@gmail.com', password: 'thesis2026a' })).status, 200);
+  const u = await User.findOne({ email: 'locked@gmail.com' });
+  assert.deepEqual([u.failedLogins, u.lockedUntil], [0, undefined]);
 });
 test('requests from other websites are blocked', async () => {
   const res = await fetch(`${base}/auth/logout`, { method: 'POST' });
@@ -188,8 +216,7 @@ test('daily log, screenshots and all report files work', async () => {
   assert.match(csv, /"'=HYPERLINK/);
 });
 test('admin can manage users and roadmaps, and old projects keep their weights', async () => {
-  const [admin] = await signup('admin@gmail.com');
-  await User.updateOne({ email: 'admin@gmail.com' }, { role: 'admin' });
+  const [admin] = await signupAdmin('admin@gmail.com');
   const [stu] = await signup('stu@gmail.com');
   const before = (await newProject(stu, { type: 'website' })).body.project;
   const id = (await admin('GET', '/admin/users?q=stu@')).body.users[0].id;
@@ -321,8 +348,7 @@ test('a team has at most 10 people, and a teammate can leave', async () => {
   assert.equal((await extra('POST', `/projects/join/${code}`)).status, 200);
 });
 test('forgot password: the student asks, the admin gives a one-time code, the student sets a new password', async () => {
-  const [admin] = await signup('resetadmin@gmail.com');
-  await User.updateOne({ email: 'resetadmin@gmail.com' }, { role: 'admin' });
+  const [admin] = await signupAdmin('resetadmin@gmail.com');
   const [stu] = await signup('forgot@gmail.com');
   const guest = client();
 
@@ -365,8 +391,7 @@ test('forgot password: the student asks, the admin gives a one-time code, the st
   assert.equal((await guest('POST', '/auth/reset', { email: 'forgot@gmail.com', code, password: 'another2028' })).status, 400);
 });
 test('a reset code ends after 5 wrong tries, after 24 hours, or when the admin cancels it', async () => {
-  const [admin] = await signup('resetadmin2@gmail.com');
-  await User.updateOne({ email: 'resetadmin2@gmail.com' }, { role: 'admin' });
+  const [admin] = await signupAdmin('resetadmin2@gmail.com');
   const [, r] = await signup('tries@gmail.com');
   const id = r.body.user.id;
   const guest = client();
@@ -393,8 +418,7 @@ test('technical reports: a student sends one with screenshots, an admin replies 
   const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
   const [ana] = await signup('issue.ana@gmail.com');
   const [ben] = await signup('issue.ben@gmail.com');
-  const [boss] = await signup('issue.admin@gmail.com');
-  await User.updateOne({ email: 'issue.admin@gmail.com' }, { role: 'admin' });
+  const [boss] = await signupAdmin('issue.admin@gmail.com');
 
   const list = await ana('GET', '/reports');
   assert.equal(list.status, 200);
@@ -592,4 +616,220 @@ test('expertise: chosen at sign-up or later, and used as the team role unless th
   people = (await lead('PATCH', `${url}/people/${memInfo.body.user.id}`, { teamRole: '' })).body.project.people;
   assert.equal(people[1].teamRole, 'Programmer');
   assert.equal((await lead('GET', `${url}/report`)).body.contributions.find((c) => c.name === 'Max Member').role, 'Programmer');
+});
+
+test('adviser link: read-only view, comments both ways, and the leader can turn it off', async () => {
+  const [lead] = await signup('lead.adv@gmail.com', { name: 'Lia Leader', expertise: 'Project Manager' });
+  const [mem] = await signup('mem.adv@gmail.com', { name: 'Max Member' });
+  let p = (await newProject(lead, { adviser: 'Dr. Santos' })).body.project;
+  const url = `/projects/${p._id}`;
+  const code = (await lead('POST', `${url}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${code}`);
+  const task = p.tasks[0]._id;
+  await mem('PATCH', `${url}/tasks/${task}`, { note: 'Interviewed two nurses about the queue.', finish: true });
+  await mem('POST', `${url}/logs`, { date: '2026-12-20', done: 'Wrote the problem statement.', hours: 2 });
+
+  // Only the leader makes the link, and only the leader sees it.
+  assert.equal((await mem('POST', `${url}/adviser`, { on: true })).status, 403);
+  p = (await lead('POST', `${url}/adviser`, { on: true })).body.project;
+  const token = p.adviserToken;
+  assert.match(token, /^[A-Za-z0-9_-]{32}$/);
+  const seen = (await mem('GET', url)).body.project;
+  assert.equal(seen.adviserToken, undefined);
+  assert.equal(seen.adviserOn, true);
+
+  // The adviser needs no account. The view has no emails, codes or the link itself.
+  const adv = client();
+  const v = await adv('GET', `/adviser/${token}`);
+  assert.equal(v.status, 200);
+  assert.equal(v.body.project.tasks[0].note, 'Interviewed two nurses about the queue.');
+  assert.deepEqual(v.body.project.people.map((x) => [x.name, x.teamRole]), [['Lia Leader', 'Project Manager'], ['Max Member', '']]);
+  const raw = JSON.stringify(v.body);
+  for (const secret of ['@gmail.com', code, token]) assert.ok(!raw.includes(secret), secret);
+  assert.equal((await adv('GET', `/adviser/${token}/logs`)).body.logs[0].by, 'Max Member');
+  const pdf = await adv('GET', `/adviser/${token}/report.pdf`);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.body.subarray(0, 4).toString(), '%PDF');
+  // Still no way to change anything or reach the normal project routes.
+  assert.equal((await adv('PATCH', `/adviser/${token}/tasks/${task}`, { finish: false })).status, 404);
+  assert.equal((await adv('GET', url)).status, 401);
+  assert.equal((await adv('GET', '/adviser/short')).status, 404);
+  assert.equal((await adv('GET', `/adviser/${'x'.repeat(32)}`)).status, 404);
+
+  // Comments: the adviser writes with a name, the team replies.
+  assert.equal((await adv('POST', `/adviser/${token}/tasks/${task}/comments`, { text: 'Add the source of the numbers.' })).status, 400); // no name
+  assert.equal((await adv('POST', `/adviser/${token}/tasks/${task}/comments`, { name: 'Dr. Santos', text: '' })).status, 400);
+  assert.equal((await adv('POST', `/adviser/${token}/tasks/${task}/comments`, { name: 'Dr. Santos', text: 'Add the source of the numbers.' })).status, 201);
+  p = (await lead('GET', url)).body.project;
+  assert.deepEqual(p.comments[task], { ...p.comments[task], count: 1, waiting: true });
+  const reply = await mem('POST', `${url}/tasks/${task}/comments`, { text: 'Added, it is from the barangay health office.' });
+  assert.equal(reply.status, 201);
+  assert.deepEqual(reply.body.comments.map((c) => [c.by, c.fromAdviser, c.mine]), [['Dr. Santos', true, false], ['Max Member', false, true]]);
+  assert.equal(reply.body.project.comments[task].waiting, false);
+  assert.equal((await adv('GET', `/adviser/${token}/tasks/${task}/comments`)).body.comments.length, 2);
+  const [out] = await signup('out.adv@gmail.com');
+  assert.equal((await out('POST', `${url}/tasks/${task}/comments`, { text: 'Hello there' })).status, 404);
+
+  // A new link stops the old one; turning it off stops it too.
+  const second = (await lead('POST', `${url}/adviser`, { on: true })).body.project.adviserToken;
+  assert.notEqual(second, token);
+  assert.equal((await adv('GET', `/adviser/${token}`)).status, 404);
+  await lead('POST', `${url}/adviser`, { on: false });
+  assert.equal((await adv('GET', `/adviser/${second}`)).status, 404);
+
+  // Deleting the project removes its comments.
+  await lead('DELETE', url);
+  assert.equal(await Comment.countDocuments({ project: p._id }), 0);
+});
+
+test('admins need two-step login: setup with a QR secret, codes work once, backup codes work once', async () => {
+  const email = 'mfa.admin@gmail.com';
+  await signup(email);
+  await User.updateOne({ email }, { role: 'admin' });
+  const c = client();
+  const s1 = await c('POST', '/auth/login', { email, password: 'thesis2026a' });
+  assert.equal(s1.body.twoFactor, 'setup');
+  assert.match(s1.body.url, /^otpauth:\/\/totp\/Capstep%3Amfa\.admin%40gmail\.com\?secret=[A-Z2-7]{32}&issuer=Capstep/);
+  assert.equal(s1.headers.get('set-cookie'), null); // no session before the code
+  assert.equal((await c('GET', '/admin/overview')).status, 401);
+  assert.equal((await c('POST', '/auth/2fa', { ticket: s1.body.ticket, code: '000000' })).status, 400);
+  assert.equal((await c('POST', '/auth/2fa', { ticket: 'forged', code: '123456' })).status, 401);
+  const done = await c('POST', '/auth/2fa', { ticket: s1.body.ticket, code: totp.codeAt(s1.body.secret, totp.currentStep()) });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.backupCodes.length, 8);
+  assert.match(done.body.backupCodes[0], /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.equal((await c('GET', '/admin/overview')).status, 200);
+
+  // Next login asks for a code. The same code cannot be used twice.
+  const d = client();
+  const v1 = await d('POST', '/auth/login', { email, password: 'thesis2026a' });
+  assert.equal(v1.body.twoFactor, 'verify');
+  assert.equal(v1.body.secret, undefined);
+  const usedCode = totp.codeAt(s1.body.secret, totp.currentStep());
+  assert.equal((await d('POST', '/auth/2fa', { ticket: v1.body.ticket, code: usedCode })).status, 400);
+  // A backup code works once.
+  const backup = done.body.backupCodes[0];
+  const ok = await d('POST', '/auth/2fa', { ticket: v1.body.ticket, code: backup.toLowerCase() });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.backupLeft, 7);
+  const e = client();
+  const v2 = await e('POST', '/auth/login', { email, password: 'thesis2026a' });
+  assert.equal((await e('POST', '/auth/2fa', { ticket: v2.body.ticket, code: backup })).status, 400);
+
+  // A session without two-step login (for example, made admin while logged in) is refused.
+  const [stu, stuInfo] = await signup('promoted@gmail.com');
+  await User.updateOne({ _id: stuInfo.body.user.id }, { role: 'admin' });
+  const refused = await stu('GET', '/admin/overview');
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.fields.code, 'needs_2fa');
+});
+
+test('the admin action log records changes, and another admin can reset two-step login', async () => {
+  const [boss] = await signupAdmin('log.boss@gmail.com', { name: 'Bea Boss' });
+  const [, other] = await signupAdmin('log.other@gmail.com', { name: 'Oli Other' });
+  const [, stu] = await signup('log.student@gmail.com', { name: 'Sam Student' });
+  await boss('PATCH', `/admin/users/${stu.body.user.id}`, { role: 'instructor' });
+  await boss('PATCH', `/admin/users/${stu.body.user.id}`, { active: false });
+  await boss('PATCH', `/admin/users/${stu.body.user.id}`, { active: false }); // no change, no entry
+  await boss('PATCH', `/admin/users/${stu.body.user.id}`, { active: true });
+  await boss('POST', `/admin/users/${stu.body.user.id}/reset`);
+  assert.equal((await boss('DELETE', `/admin/users/${other.body.user.id}/two-factor`)).status, 200);
+  const otherNow = await User.findById(other.body.user.id);
+  assert.equal(otherNow.twoFactorOn, false);
+  const log = (await boss('GET', '/admin/activity')).body.entries.filter((x) => x.actorName === 'Bea Boss');
+  assert.deepEqual(log.map((x) => x.action), ['Reset two-step login', 'Created a password reset code', 'Changed a user', 'Changed a user', 'Changed a user']);
+  assert.deepEqual(log.slice(2).map((x) => x.details), ['turned the account on', 'turned the account off', 'role: user → instructor']);
+  assert.equal(log[1].target, 'Sam Student (log.student@gmail.com)');
+  // Students cannot read it, and the app has no way to change it.
+  const [stuClient] = await signup('log.nosy@gmail.com');
+  assert.equal((await stuClient('GET', '/admin/activity')).status, 403);
+  assert.equal((await boss('DELETE', '/admin/activity')).status, 404);
+});
+
+test('with email turned on, new accounts confirm their email before opening projects', async () => {
+  const { setSender } = await import('../src/lib/email.js');
+  const sent = [];
+  setSender(async (m) => sent.push(m));
+  config.email.key = 'test-key';
+  config.email.from = 'Capstep <hello@example.com>';
+  try {
+    const [c, r] = await signup('verify.me@gmail.com');
+    assert.equal(r.body.user.emailVerified, false);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, 'verify.me@gmail.com');
+    const token = sent[0].text.match(/#t=([A-Za-z0-9_-]+)/)[1];
+    const blocked = await newProject(c);
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.body.fields.code, 'needs_verify');
+    assert.equal((await c('POST', '/auth/verify/resend')).status, 200);
+    assert.equal(sent.length, 2);
+    // Only the newest link works.
+    assert.equal((await client()('POST', '/auth/verify', { token })).status, 400);
+    const newest = sent[1].text.match(/#t=([A-Za-z0-9_-]+)/)[1];
+    assert.equal((await client()('POST', '/auth/verify', { token: newest })).status, 200);
+    assert.equal((await client()('POST', '/auth/verify', { token: newest })).status, 400, 'works once');
+    assert.equal((await c('GET', '/auth/me')).body.user.emailVerified, true);
+    assert.equal((await newProject(c)).status, 201);
+  } finally {
+    config.email.key = '';
+  }
+  // With email off (the default), accounts are ready at once, as before.
+  const [, plain] = await signup('no.email.check@gmail.com');
+  assert.equal(plain.body.user.emailVerified, true);
+});
+
+test('instructors create class sections, teams join with the code, and the instructor follows them read-only', async () => {
+  const [teacher, tInfo] = await signup('sec.teacher@gmail.com', { name: 'Tess Teacher' });
+  await User.updateOne({ _id: tInfo.body.user.id }, { role: 'instructor' });
+  const [other, oInfo] = await signup('sec.other@gmail.com');
+  await User.updateOne({ _id: oInfo.body.user.id }, { role: 'instructor' });
+  const [lead] = await signup('sec.lead@gmail.com', { name: 'Lea Lead' });
+  const [student] = await signup('sec.student@gmail.com');
+
+  assert.equal((await student('GET', '/sections')).status, 403);
+  const made = await teacher('POST', '/sections', { name: 'BSIT 4A' });
+  assert.equal(made.status, 201);
+  assert.match(made.body.section.code, /^[A-Z2-9]{3}-[A-Z2-9]{3}$/);
+  const sid = made.body.section.id;
+
+  const p = (await newProject(lead)).body.project;
+  assert.equal((await lead('POST', `/projects/${p._id}/section`, { code: 'WRONG1' })).status, 400);
+  const joined = await lead('POST', `/projects/${p._id}/section`, { code: made.body.section.code.toLowerCase() });
+  assert.equal(joined.status, 200);
+  assert.deepEqual(joined.body.project.section, { name: 'BSIT 4A', instructorName: 'Tess Teacher' });
+
+  // A late task shows on the section page.
+  const task = p.tasks[0];
+  await Project.updateOne({ _id: p._id, 'tasks._id': task._id }, { 'tasks.$.dueDate': '2020-01-01' });
+  const page = await teacher('GET', `/sections/${sid}`);
+  assert.equal(page.body.teams.length, 1);
+  assert.deepEqual([page.body.teams[0].title, page.body.teams[0].leader, page.body.teams[0].late, page.body.teams[0].percent], ['Clinic booking', 'Lea Lead', 1, 0]);
+  assert.equal((await other('GET', `/sections/${sid}`)).status, 404, 'another instructor cannot see it');
+  assert.equal((await other('GET', `/sections/${sid}/projects/${p._id}`)).status, 404);
+
+  // Read-only view, logs, PDF, and comments signed with the instructor's name.
+  const view = await teacher('GET', `/sections/${sid}/projects/${p._id}`);
+  assert.equal(view.body.project.title, 'Clinic booking');
+  assert.equal(view.body.project.joinCode, undefined);
+  assert.equal((await teacher('GET', `/sections/${sid}/projects/${p._id}/report.pdf`)).status, 200);
+  const said = await teacher('POST', `/sections/${sid}/projects/${p._id}/tasks/${task._id}/comments`, { text: 'Please add your interview notes.' });
+  assert.equal(said.status, 201);
+  assert.equal(said.body.comments[0].by, 'Tess Teacher (instructor)');
+  assert.equal((await teacher('PATCH', `/sections/${sid}/projects/${p._id}`, { title: 'x' })).status, 404, 'no way to change the project');
+
+  // A new code stops the old one; teams stay. Leaving and deleting unlink the project.
+  const renewed = await teacher('POST', `/sections/${sid}/code`);
+  assert.notEqual(renewed.body.section.code, made.body.section.code);
+  const p2 = (await newProject(student)).body.project;
+  assert.equal((await student('POST', `/projects/${p2._id}/section`, { code: made.body.section.code })).status, 400);
+  assert.equal((await teacher('GET', '/sections')).body.sections[0].teams, 1);
+  assert.equal((await lead('DELETE', `/projects/${p._id}/section`)).body.project.section, null);
+  await lead('POST', `/projects/${p._id}/section`, { code: renewed.body.section.code });
+  assert.equal((await teacher('DELETE', `/sections/${sid}`)).status, 200);
+  assert.equal((await Project.findById(p._id)).section, undefined);
+
+  // Admins see every section once they passed two-step login.
+  const [boss] = await signupAdmin('sec.boss@gmail.com');
+  await other('POST', '/sections', { name: 'BSCS 4B' });
+  assert.ok((await boss('GET', '/sections')).body.sections.some((s) => s.name === 'BSCS 4B' && s.instructorName));
 });

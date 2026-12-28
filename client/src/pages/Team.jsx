@@ -30,6 +30,40 @@ function Role({ project, person, setProject, leader }) {
   );
 }
 
+// The leader sends this to the adviser. It opens a read-only page where the adviser can comment.
+function AdviserAccess({ project, setProject, owner }) {
+  const [note, setNote] = useState('');
+  const [confirmOff, setConfirmOff] = useState(false);
+  const link = project.adviserToken && `${location.origin}/adviser/${project.adviserToken}`;
+  const { run, busy, error } = useAction(async (on) => {
+    setNote('');
+    const had = !!project.adviserToken;
+    setProject((await api.post(`/projects/${project._id}/adviser`, { on })).project);
+    setConfirmOff(false);
+    setNote(!on ? 'The adviser link is off.' : had ? 'A new link is ready. The old one no longer works.' : 'Your adviser link is ready. Copy it and send it to your adviser.');
+  });
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setNote('Link copied. Send it to your adviser.'); } catch { setNote('We could not copy it. Press and hold the link to copy it yourself.'); }
+  };
+  return (
+    <section className="panel adviser-access">
+      <div className="panel-head"><h2>Adviser access</h2><span className={`badge ${project.adviserOn ? 'complete' : 'locked'}`}>{project.adviserOn ? 'On' : 'Off'}</span></div>
+      <p>Your adviser{project.adviser ? `, ${project.adviser},` : ''} can open a private link to see your progress, tasks, proof and daily logs, download the report, and leave comments on tasks. They cannot change anything, and they do not need an account.</p>
+      {!owner && <p className="hint">{project.adviserOn ? 'Your leader has shared a link with your adviser. Their comments appear on the tasks in your roadmap.' : `Only the team leader, ${project.people[0].name}, can create the adviser link.`}</p>}
+      {owner && !link && <button className="btn" disabled={!!busy} onClick={() => run(true)}>{busy ? 'Creating…' : 'Create adviser link'}</button>}
+      {owner && link && <>
+        <div className="code"><span>Adviser link</span><p className="adviser-link">{link}</p></div>
+        <div className="row"><button className="btn" onClick={copy}>Copy link</button><a className="btn line" href={link} target="_blank" rel="noreferrer">See what they see</a></div>
+        <p className="hint">Anyone with this link can read the project, so send it only to your adviser.</p>
+        <div className="row"><button className="link" disabled={!!busy} onClick={() => run(true)}>Replace with a new link</button><button className="link" disabled={!!busy} onClick={() => setConfirmOff(true)}>Turn off the link</button></div>
+      </>}
+      <Problem>{!confirmOff && error?.message}</Problem>
+      <p role="status" className="hint">{note}</p>
+      {confirmOff && <Confirm title="Turn off the adviser link?" yes="Turn it off" busy={!!busy} error={error?.message} onYes={() => run(false)} onClose={() => setConfirmOff(false)}>Your adviser will no longer be able to open the project. Their comments stay. You can create a new link later.</Confirm>}
+    </section>
+  );
+}
+
 export default function Team() {
   const { project, setProject } = useOutletContext();
   const go = useNavigate();
@@ -81,6 +115,7 @@ export default function Team() {
           </>}
         </section>
       </div>
+      <AdviserAccess project={project} setProject={setProject} owner={owner} />
       {asking && <Confirm title={leaving ? 'Leave this project?' : `Remove ${asking.name}?`} yes={leaving ? 'Leave project' : 'Remove'} busy={!!busy} error={error?.message} onYes={() => run('remove', asking)} onClose={() => setAsking(null)}>{leaving ? 'You will no longer see it. The work you did stays with the team.' : 'They will no longer see this project. The work they did stays here. If they still have the join code, replace it too.'}</Confirm>}
     </main>
   );

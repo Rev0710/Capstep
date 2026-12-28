@@ -4,6 +4,7 @@ const icon = (d) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" 
 const sections = [
   ['', 'Dashboard', 'M4 13h6V4H4zM14 20h6V11h-6zM4 20h6v-3H4zM14 7h6V4h-6z'],
   ['roadmap', 'Roadmap', 'M4 20h4v-5h5v-5h5V4h2'],
+  ['calendar', 'Calendar', 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01'],
   ['daily', 'Daily log', 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4'],
   ['tools', 'Tools', 'M8 7l-5 5 5 5M16 7l5 5-5 5'],
   ['report', 'Report', 'M6 3h8l4 4v14H6zM9 12h6M9 16h6'],

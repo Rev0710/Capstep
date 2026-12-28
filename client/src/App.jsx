@@ -11,6 +11,7 @@ const NewProject = lazy(() => import('./pages/NewProject.jsx'));
 const Project = lazy(() => import('./pages/Project.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Roadmap = lazy(() => import('./pages/Roadmap.jsx'));
+const Calendar = lazy(() => import('./pages/Calendar.jsx'));
 const Daily = lazy(() => import('./pages/Daily.jsx'));
 const Tools = lazy(() => import('./pages/Tools.jsx'));
 const Report = lazy(() => import('./pages/Report.jsx'));
@@ -21,15 +22,26 @@ const Account = lazy(() => import('./pages/Account.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
 const Forgot = lazy(() => import('./pages/Forgot.jsx'));
 const Help = lazy(() => import('./pages/Help.jsx'));
+const Adviser = lazy(() => import('./pages/Adviser.jsx'));
+const Sections = lazy(() => import('./pages/Sections.jsx'));
+const VerifyLink = lazy(() => import('./pages/Verify.jsx'));
+const ConfirmEmail = lazy(() => import('./pages/Verify.jsx').then((m) => ({ default: m.ConfirmEmail })));
 
-function Private({ admin }) {
+function Private({ admin, staff }) {
   const { user, offline, retry } = useSession();
   const { pathname } = useLocation();
   if (user === undefined) return <Loading />;
   if (offline) return <main className="page"><Problem onRetry={retry}>{offline}</Problem></main>;
   if (!user) return <Navigate to="/login" replace state={{ from: pathname }} />;
   if (admin && user.role !== 'admin') return <Navigate to="/app" replace />;
+  if (staff && !['instructor', 'admin'].includes(user.role)) return <Navigate to="/app" replace />;
   return <Outlet />;
+}
+
+// Projects open after the email is confirmed (only when email checks are on).
+function Verified() {
+  const { user } = useSession();
+  return user.emailVerified === false ? <ConfirmEmail /> : <Outlet />;
 }
 
 export default function App() {
@@ -43,22 +55,28 @@ export default function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/forgot" element={<Forgot />} />
+        <Route path="/adviser/:token" element={<Adviser />} />
+        <Route path="/verify" element={<VerifyLink />} />
         <Route element={<Private />}>
           <Route element={<Shell />}>
+            <Route element={<Verified />}>
             <Route path="/app" element={<Projects />} />
             <Route path="/join/:code?" element={<Join />} />
             <Route path="/app/new" element={<NewProject />} />
             <Route path="/app/p/:id" element={<Project />}>
               <Route index element={<Dashboard />} />
               <Route path="roadmap" element={<Roadmap />} />
+              <Route path="calendar" element={<Calendar />} />
               <Route path="daily" element={<Daily />} />
               <Route path="tools" element={<Tools />} />
               <Route path="report" element={<Report />} />
               <Route path="team" element={<Team />} />
               <Route path="details" element={<Details />} />
             </Route>
+            </Route>
             <Route path="/account" element={<Account />} />
             <Route path="/help" element={<Help />} />
+            <Route element={<Private staff />}><Route path="/sections/:sid?" element={<Sections />} /><Route path="/sections/:sid/p/:pid" element={<Sections />} /></Route>
             <Route element={<Private admin />}><Route path="/admin/:tab?" element={<Admin />} /></Route>
           </Route>
         </Route>

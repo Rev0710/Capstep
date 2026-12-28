@@ -2,10 +2,12 @@ import { Router } from 'express';
 import express from 'express';
 import mongoose from 'mongoose';
 import { EXPERTISE } from '../data/expertise.js';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { Project, Template, Log, Image } from '../models/index.js';
+import { Project, Template, Log, Image, Comment, Section } from '../models/index.js';
+import { cleanSectionCode } from './sections.js';
+import { commentSummary, listComments, addComment } from '../lib/comments.js';
 import { HttpError, parse, checkId } from '../lib/http.js';
 import { getProgress } from '../lib/progress.js';
 import { reviewTask, askGuide, aiReady } from '../lib/ai.js';
@@ -52,7 +54,8 @@ function checkOpen(project, task) {
 }
 // What the app receives. Only the owner gets the join code.
 async function view(p, user) {
-  const { members, joinCode, owner, ...project } = p.toObject({ versionKey: false });
+  const { members, joinCode, adviserToken, owner, section, ...project } = p.toObject({ versionKey: false });
+  const inSection = section && (await Section.findById(section).lean());
   const names = await namesOf([owner, ...members.map((m) => m.user), ...project.tasks.map((t) => t.completedBy), ...project.tasks.map((t) => t.assignee)]);
   const role = isOwner(p, user) ? 'owner' : 'member';
   return {
@@ -61,7 +64,10 @@ async function view(p, user) {
     // teamRole is the leader's choice, or else the person's own expertise. chosenRole is only the leader's choice.
     people: [{ id: owner, name: names(owner), role: 'owner', chosenRole: project.ownerRole, expertise: names.expertise(owner), teamRole: project.ownerRole || names.expertise(owner) }, ...members.map((m) => ({ id: m.user, name: names(m.user), role: 'member', chosenRole: m.role, expertise: names.expertise(m.user), teamRole: m.role || names.expertise(m.user), joinedAt: m.joinedAt }))],
     me: { id: user._id, role },
-    ...(role === 'owner' ? { joinCode } : {}),
+    ...(role === 'owner' ? { joinCode, adviserToken } : {}),
+    adviserOn: !!adviserToken,
+    section: inSection ? { name: inSection.name, instructorName: (await namesOf([inSection.instructor]))(inSection.instructor) } : null,
+    comments: await commentSummary(p._id),
     progress: getProgress(p),
     ai: aiReady(),
   };
@@ -106,9 +112,26 @@ router.patch('/:id', async (req, res) => {
   res.json({ project: await view(project, req.user) });
 });
 
+// The leader joins a class section with the instructor's code, so the instructor can follow the team.
+router.post('/:id/section', async (req, res) => {
+  const project = await openAsOwner(req);
+  const code = cleanSectionCode(parse(z.object({ code: z.string('Type the code from your instructor.').max(20) }), req.body).code);
+  const found = code.length === 6 && (await Section.findOne({ code }));
+  if (!found) throw new HttpError(400, 'This section code is not correct. Check it with your instructor.', { code: 'This section code is not correct. Check it with your instructor.' });
+  project.section = found._id;
+  await project.save();
+  res.json({ project: await view(project, req.user) });
+});
+router.delete('/:id/section', async (req, res) => {
+  const project = await openAsOwner(req);
+  project.section = undefined;
+  await project.save();
+  res.json({ project: await view(project, req.user) });
+});
+
 router.delete('/:id', async (req, res) => {
   const project = await openAsOwner(req);
-  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id })]);
+  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id })]);
   await project.deleteOne();
   res.json({ ok: true });
 });
@@ -163,6 +186,25 @@ router.delete('/:id/members/:userId', async (req, res) => {
   unassign(project, id);
   await project.save();
   res.json(leaving ? { ok: true } : { project: await view(project, req.user) });
+});
+
+/* ---------- Adviser link and comments ---------- */
+// A new link replaces the old one, so the leader can stop a link that was shared by mistake.
+router.post('/:id/adviser', async (req, res) => {
+  const project = await openAsOwner(req);
+  project.adviserToken = parse(z.object({ on: z.boolean() }), req.body).on ? randomBytes(24).toString('base64url') : '';
+  await project.save();
+  res.json({ project: await view(project, req.user) });
+});
+router.get('/:id/tasks/:taskId/comments', async (req, res) => {
+  const project = await open(req);
+  res.json({ comments: await listComments(project._id, findTask(project, req.params.taskId)._id, req.user._id) });
+});
+router.post('/:id/tasks/:taskId/comments', async (req, res) => {
+  const project = await open(req);
+  const task = findTask(project, req.params.taskId);
+  await addComment(project, task, { author: req.user._id }, req.body);
+  res.status(201).json({ comments: await listComments(project._id, task._id, req.user._id), project: await view(project, req.user) });
 });
 
 /* ---------- Team roles and assigned tasks (leader only) ---------- */

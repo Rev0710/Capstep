@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { User, Project, Log, Template, AiUsage, IssueReport } from '../models/index.js';
+import { User, Project, Log, Template, AiUsage, IssueReport, AdminLog } from '../models/index.js';
+import { audit } from '../lib/audit.js';
 import { showReport } from './reports.js';
 import { reportStatuses } from '../data/issues.js';
 import { HttpError, parse, checkId } from '../lib/http.js';
@@ -52,6 +53,7 @@ router.patch('/reports/:id', async (req, res) => {
     report.replySeen = !data.reply;
   } else if (data.status) report.replySeen = false; // a new status is news for the student too
   await report.save();
+  await audit(req, 'Answered a technical report', `"${report.subject}" from ${report.owner?.name || 'a deleted user'}`, [data.status && `status: ${data.status.replace('_', ' ')}`, data.reply !== undefined && 'reply changed'].filter(Boolean).join(', '));
   res.json({ report: { ...showReport(report), from: report.owner ? { id: report.owner._id, name: report.owner.name, email: report.owner.email } : { name: 'Deleted user', email: '' } } });
 });
 
@@ -67,17 +69,21 @@ router.get('/users', async (req, res) => {
     id: u._id, name: u.name, email: u.email, role: u.role, active: u.active, createdAt: u.createdAt,
     requestedAt: u.resetRequestedAt || null,
     codeUntil: u.resetCodeExpires > now ? u.resetCodeExpires : null,
+    twoFactorOn: !!u.twoFactorOn,
   });
   res.json({ users: users.map(row), requests: requests.map(row) });
 });
 
 router.patch('/users/:id', async (req, res) => {
-  const data = parse(z.object({ active: z.boolean(), role: z.enum(['user', 'admin']) }).partial(), req.body);
+  const data = parse(z.object({ active: z.boolean(), role: z.enum(['user', 'instructor', 'admin']) }).partial(), req.body);
   if (String(req.user._id) === req.params.id) throw new HttpError(400, 'You cannot change your own admin account here.');
   const user = await User.findById(checkId(req.params.id));
   if (!user) throw new HttpError(404, 'We could not find that user.');
+  const before = { role: user.role, active: user.active };
   user.set(data);
   await user.save();
+  const changes = [data.role !== undefined && data.role !== before.role && `role: ${before.role} → ${data.role}`, data.active !== undefined && data.active !== before.active && (data.active ? 'turned the account on' : 'turned the account off')].filter(Boolean);
+  if (changes.length) await audit(req, 'Changed a user', `${user.name} (${user.email})`, changes.join(', '));
   res.json({ ok: true });
 });
 
@@ -100,12 +106,22 @@ router.post('/users/:id/reset', async (req, res) => {
   user.resetTries = 0;
   user.resetRequestedAt = undefined;
   await user.save();
+  await audit(req, 'Created a password reset code', `${user.name} (${user.email})`, `valid for ${CODE_HOURS} hours`);
   res.json({ code: `${code.slice(0, 4)}-${code.slice(4)}`, expiresAt: user.resetCodeExpires });
 });
 // Turns down a request, or stops a code that was not used yet.
 router.delete('/users/:id/reset', async (req, res) => {
   const user = await findOther(req);
   await User.updateOne({ _id: user._id }, { $unset: { resetRequestedAt: 1, resetCodeHash: 1, resetCodeExpires: 1 }, resetTries: 0 });
+  await audit(req, 'Cancelled a password reset', `${user.name} (${user.email})`);
+  res.json({ ok: true });
+});
+
+// For an admin who lost their phone and backup codes. They set the app up again at their next login.
+router.delete('/users/:id/two-factor', async (req, res) => {
+  const user = await findOther(req);
+  await User.updateOne({ _id: user._id }, { twoFactorOn: false, twoFactorLastStep: -1, $unset: { twoFactorSecret: 1, twoFactorPending: 1, backupCodes: 1 }, $inc: { tokenVersion: 1 } });
+  await audit(req, 'Reset two-step login', `${user.name} (${user.email})`, 'they will set it up again at their next login');
   res.json({ ok: true });
 });
 
@@ -127,6 +143,14 @@ router.put('/templates/:type', async (req, res) => {
   if (data.phases.map((p) => p.key).join() !== template.phases.map((p) => p.key).join()) throw new HttpError(400, 'The phases themselves cannot be added or removed.');
   template.set(data);
   await template.save();
+  await audit(req, 'Edited a roadmap', template.title || template.type);
   res.json({ template });
+});
+
+// Newest first, 50 at a time. "before" is the date of the last entry already shown.
+router.get('/activity', async (req, res) => {
+  const before = req.query.before && !Number.isNaN(Date.parse(req.query.before)) ? { createdAt: { $lt: new Date(req.query.before) } } : {};
+  const list = await AdminLog.find(before).sort('-createdAt').limit(51).lean();
+  res.json({ entries: list.slice(0, 50).map(({ _id, actorName, action, target, details, createdAt }) => ({ id: _id, actorName, action, target, details, at: createdAt })), more: list.length > 50 });
 });
 export default router;

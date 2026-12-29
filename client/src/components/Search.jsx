@@ -27,10 +27,10 @@ const ICONS = {
 };
 const Icon = ({ name }) => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 
-export function SearchButton({ className = 'search-button', label = false }) {
+export function SearchButton({ className = 'search-button', label = false, tour }) {
   return (
-    <button type="button" className={className} onClick={openSearch} aria-label={`Search (${shortcut})`} aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
-      <Icon name="search" />{label && <><span>Search</span><kbd>{shortcut}</kbd></>}
+    <button type="button" className={className} data-tour={tour} onClick={openSearch} aria-label={`Search (${shortcut})`} aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
+      <Icon name="search" />{label && <><span>Search…</span><kbd>{shortcut}</kbd></>}
     </button>
   );
 }

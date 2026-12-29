@@ -50,7 +50,7 @@ export function requireAdmin(req, res, next) {
   next();
 }
 export const avatarUrl = (id, at) => (at ? `/api/users/${id}/avatar?v=${new Date(at).getTime()}` : '');
-export const publicUser = (u) => ({ id: String(u._id), name: u.name, email: u.email, role: u.role, expertise: u.expertise || '', twoFactorOn: !!u.twoFactorOn, emailVerified: u.emailVerified !== false, avatar: avatarUrl(u._id, u.avatarAt) });
+export const publicUser = (u) => ({ id: String(u._id), name: u.name, email: u.email, role: u.role, expertise: u.expertise || '', twoFactorOn: !!u.twoFactorOn, emailVerified: u.emailVerified !== false, avatar: avatarUrl(u._id, u.avatarAt), tours: [...(u.tours || [])] });
 
 // Projects open only after the email is confirmed (when email checks are on).
 export function requireVerified(req, res, next) {

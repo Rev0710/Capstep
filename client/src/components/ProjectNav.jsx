@@ -19,7 +19,7 @@ export default function ProjectNav({ id, className = 'side-nav' }) {
   const unread = useUnread(id);
   return (
     <ul className={className}>
-      {projectPages.map(([to, title, d]) => <li key={title}><NavLink to={`/app/p/${id}${to ? `/${to}` : ''}`} end={!to} aria-label={to === 'chat' && unread ? `Chat, ${unread} unread` : undefined}>{icon(d)}<span>{title}</span>{to === 'chat' && unread > 0 && <span className="dot-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</NavLink></li>)}
+      {projectPages.map(([to, title, d]) => <li key={title} data-tour={`p-${to || 'dashboard'}`}><NavLink to={`/app/p/${id}${to ? `/${to}` : ''}`} end={!to} aria-label={to === 'chat' && unread ? `Chat, ${unread} unread` : undefined}>{icon(d)}<span>{title}</span>{to === 'chat' && unread > 0 && <span className="dot-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</NavLink></li>)}
     </ul>
   );
 }

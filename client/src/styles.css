@@ -963,3 +963,60 @@ thead th{font-size:.7rem;color:var(--muted)}
 
 /* A daily log opened from search */
 .logs li.found .log-card{box-shadow:0 0 0 3px var(--sky);transition:box-shadow .4s}
+
+/* ---------- App top bar: logo and main links on the left; search, bell and the avatar menu on the right ---------- */
+.drawer-only{display:none}
+@media(min-width:721px){.app-top nav a.drawer-only,.app-top nav button.drawer-only{display:none}}
+.app-top .top-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.app-top .bell-button,.app-top .search-button{width:38px;height:38px;border-radius:10px}
+@media(min-width:721px){
+  .app-top{flex-wrap:nowrap;justify-content:flex-start;gap:0 8px;min-height:60px;padding-block:max(10px,env(safe-area-inset-top)) 10px}
+  .app-top>a{margin-right:20px}
+  .app-top nav{flex-wrap:nowrap;gap:2px;margin:0}
+  .app-top nav a:not(.btn),.app-top nav button{min-height:36px;padding:0 12px;border-radius:8px;font-size:.92rem;font-weight:600;color:var(--soft);transition:background-color .15s,color .15s}
+  .app-top nav a:not(.btn):hover{color:var(--navy);background:color-mix(in srgb,currentColor 8%,transparent)}
+  .app-top nav a.active{color:var(--navy);background:color-mix(in srgb,var(--brand) 12%,transparent)}
+  .app-top nav a.active::after{display:none}
+  .app-top nav a:focus-visible{outline:2px solid var(--sky);outline-offset:1px}
+  .app-top nav .dot-badge{margin-left:6px}
+  /* Search looks like a field and opens the search box */
+  .app-top .search-field{width:clamp(200px,20vw,260px);display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:0 6px 0 12px;background:var(--surface-2);color:var(--soft);font:inherit;font-size:.9rem;font-weight:500}
+  .app-top .search-field kbd{margin-left:auto;font:inherit;font-size:.7rem;font-weight:700;padding:2px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--soft)}
+  .app-top .search-field:hover{color:var(--navy)}
+}
+@media(min-width:721px) and (max-width:900px){
+  .app-top .search-field{width:38px;padding:0;justify-content:center}
+  .app-top .search-field span,.app-top .search-field kbd{display:none}
+}
+@media(max-width:720px){.app-top .search-field span,.app-top .search-field kbd{display:none}.profile{display:none}}
+
+/* The avatar menu */
+.profile{position:relative;flex:none}
+.profile-button{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px 0 4px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--navy);font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;transition:border-color .15s,background-color .15s}
+@media(hover:hover){.profile-button:hover{border-color:rgb(var(--ink)/.25)}}
+.profile-button[aria-expanded="true"]{background:var(--bg-info);border-color:rgb(10 132 255/.45)}
+.profile-button:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.avatar.nav-avatar{width:28px;height:28px;font-size:.68rem;box-shadow:none}
+.profile-chev{color:var(--soft);transition:transform .15s}
+.profile-button[aria-expanded="true"] .profile-chev{transform:rotate(180deg)}
+@media(max-width:1000px){.profile-first{display:none}}
+.profile-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:290px;display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--card);color:var(--navy);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 44px -14px rgb(var(--shade)/.45);animation:menu-in .14s ease-out}
+@keyframes menu-in{from{opacity:0;transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.profile-menu{animation:none}}
+.profile-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:10px 10px 12px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+.profile-head .avatar{width:40px;height:40px;box-shadow:none;grid-row:span 2}
+.profile-head div{display:grid;min-width:0}
+.profile-head b{font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-head div span{font-size:.8rem;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-role{justify-self:start;font-size:.7rem;font-weight:750;letter-spacing:.03em;padding:2px 8px;border-radius:999px;background:var(--tint);color:var(--brand)}
+.profile-menu>a,.profile-menu>button{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--navy);text-decoration:none;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;text-align:left;width:100%}
+.profile-menu>a svg,.profile-menu>button svg{color:var(--soft)}
+.profile-menu>a:hover,.profile-menu>button:hover,.profile-menu>a:focus-visible,.profile-menu>button:focus-visible{background:var(--surface-2);outline:none}
+.profile-menu>a:focus-visible,.profile-menu>button:focus-visible{box-shadow:inset 0 0 0 2px var(--sky)}
+.profile-theme{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:0 10px;font-size:.92rem;font-weight:600}
+.profile-seg{display:flex;padding:2px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line)}
+.profile-seg button{border:0;background:none;color:var(--soft);font:inherit;font-size:.78rem;font-weight:650;padding:4px 9px;border-radius:6px;cursor:pointer}
+.profile-seg button[aria-checked="true"]{background:var(--card);color:var(--navy);box-shadow:0 1px 2px rgb(var(--shade)/.15)}
+.profile-seg button:focus-visible{outline:2px solid var(--sky);outline-offset:1px}
+.profile-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.profile-out,.profile-out svg{color:var(--danger-text)!important}

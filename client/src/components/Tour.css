@@ -1,0 +1,24 @@
+/* Guided tour: the page is dimmed, one part is lit, and a small card explains it. */
+.tour{position:fixed;inset:0;z-index:120}
+.tour-block{position:absolute;inset:0}
+.tour-dim{position:absolute;inset:0;background:rgb(8 16 28/.55);animation:tour-fade .2s ease-out}
+.tour-spot{position:fixed;border-radius:12px;box-shadow:0 0 0 2px var(--sky),0 0 0 9999px rgb(8 16 28/.55);pointer-events:none;transition:top .25s var(--ease,ease),left .25s var(--ease,ease),width .25s var(--ease,ease),height .25s var(--ease,ease)}
+.tour-card{position:fixed;width:min(340px,calc(100vw - 24px));display:grid;gap:8px;padding:18px 18px 14px;background:var(--card);color:var(--navy);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 60px -16px rgb(0 0 0/.5);outline:none;animation:tour-in .2s ease-out}
+.tour-card:focus-visible{box-shadow:0 0 0 3px var(--sky),0 24px 60px -16px rgb(0 0 0/.5)}
+.tour-card.is-phone{left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));width:auto}
+.tour-count{margin:0;font-size:.74rem;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--brand)}
+.tour-card h2{margin:0;font-size:1.1rem;line-height:1.25}
+.tour-card p#tour-body{margin:0;color:var(--soft);font-size:.92rem;line-height:1.5}
+.tour-dots{display:flex;gap:5px;margin-top:4px}
+.tour-dots i{width:6px;height:6px;border-radius:999px;background:var(--line);transition:width .2s,background-color .2s}
+.tour-dots i.on{width:18px;background:var(--brand)}
+.tour-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.tour-actions>span{display:flex;gap:8px}
+.tour-actions .btn{min-height:38px;padding:0 16px;font-size:.88rem}
+.tour-actions .link{font-size:.88rem;color:var(--soft)}
+@keyframes tour-fade{from{opacity:0}}
+@keyframes tour-in{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.tour-spot{transition:none}.tour-card,.tour-dim{animation:none}}
+
+/* Help page: take a tour again */
+.tour-list{display:flex;flex-wrap:wrap;gap:10px}

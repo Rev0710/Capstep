@@ -1385,3 +1385,15 @@ test('search: tasks, chat and logs from my projects only; admins also find users
 
   assert.equal(snippet('a'.repeat(200) + ' ferry ' + 'b'.repeat(200), 'ferry').includes('ferry'), true);
 });
+
+test('tours: finished or skipped tours are saved on the account and can be taken again', async () => {
+  const [c, r] = await signup('tour.stu@gmail.com');
+  assert.deepEqual(r.body.user.tours, []);
+  assert.deepEqual((await c('PUT', '/auth/me/tours', { id: 'welcome', done: true })).body.user.tours, ['welcome']);
+  await c('PUT', '/auth/me/tours', { id: 'welcome', done: true });
+  await c('PUT', '/auth/me/tours', { id: 'project', done: true });
+  assert.deepEqual((await c('GET', '/auth/me')).body.user.tours, ['welcome', 'project'], 'each tour is saved once');
+  assert.deepEqual((await c('PUT', '/auth/me/tours', { id: 'welcome', done: false })).body.user.tours, ['project']);
+  assert.equal((await c('PUT', '/auth/me/tours', { id: 'secret', done: true })).status, 400);
+  assert.equal((await client()('PUT', '/auth/me/tours', { id: 'welcome', done: true })).status, 401);
+});

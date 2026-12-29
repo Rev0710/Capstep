@@ -41,14 +41,14 @@ function SectionList() {
       <div className="head"><div><p className="eyebrow">{admin ? 'Admin' : 'Instructor'}</p><h1>{admin ? 'All sections' : 'Class sections'}</h1></div></div>
       {admin ? <p className="lead-hint">Every class section from every instructor. Open one to see its teams, read-only.</p> : <>
       <p className="lead-hint">Create a section for each class. Give its code to the team leaders; they type it in their project's <b>Details</b>. You then see every team's progress here, read-only.</p>
-      <form className="panel section-new" onSubmit={(e) => { e.preventDefault(); run(); }}>
+      <form className="panel section-new" data-tour="s-new" onSubmit={(e) => { e.preventDefault(); run(); }}>
         <Field label="New section name" placeholder="For example: BSIT 4A, 1st semester" maxLength="60" value={name} onChange={(e) => setName(e.target.value)} error={saveError?.fields?.name} />
         <button className="btn" disabled={!!busy || name.trim().length < 2}>{busy ? 'Creating…' : 'Create section'}</button>
         <Problem>{!saveError?.fields?.name && saveError?.message}</Problem>
       </form></>}
       <Problem onRetry={load}>{error}</Problem>
       {!data ? !error && <Loading /> : data.sections.length === 0 ? <p className="hint">{admin ? 'No instructor has created a section yet.' : 'No sections yet. Create your first one above.'}</p> : (
-        <ul className="section-cards">{data.sections.map((s) => (
+        <ul className="section-cards" data-tour="s-list">{data.sections.map((s) => (
           <li key={s.id}><Link to={`${base}/${s.id}`} className="panel section-card">
             <b>{s.name}</b>
             <span className="hint">{s.teams} {s.teams === 1 ? 'team' : 'teams'}{s.instructorName ? ` · ${s.instructorName}` : ''}</span>

@@ -30,14 +30,14 @@ export default function Project() {
   return (
     <div className="project-layout">
       {/* On phones these sections are in the three-line menu instead. */}
-      <nav className="project-side" aria-label="Project sections">
+      <nav className="project-side" aria-label="Project sections" data-tour="p-side">
         <p className="side-label">Project</p>
         <ProjectNav id={project._id} />
         <div className="side-progress"><span>Progress</span><b>{project.progress.percent}%</b><span className="mini" aria-hidden="true"><span style={{ width: `${project.progress.percent}%` }} /></span></div>
       </nav>
       <div className="project-main">
         <div className="project-bar">
-          <div className="project-name"><span>{project.title}</span><Link to="team">Team ({project.people.length})</Link><Link to="details">Details</Link></div>
+          <div className="project-name" data-tour="p-team"><span>{project.title}</span><Link to="team">Team ({project.people.length})</Link><Link to="details">Details</Link></div>
         </div>
         <Outlet context={{ project, setProject, reload: () => { setProject(null); load(); } }} />
       </div>

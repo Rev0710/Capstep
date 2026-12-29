@@ -32,7 +32,7 @@ export default function Projects() {
       <Problem onRetry={load}>{error}</Problem>
       {!list && !error && <Loading />}
       {list?.length === 0 && (
-        <div className="empty"><h2>Let’s set up your first project</h2><p>Answer a few short questions. Capstep then prepares your roadmap, tools and tracker.</p><div className="row"><Link className="btn" to="/app/new">Create a project</Link><Link className="btn line" to="/join">Join a team with a code</Link></div></div>
+        <div className="empty"><h2>Let’s set up your first project</h2><p>Answer a few short questions. Capstep then prepares your roadmap, tools and tracker.</p><div className="row" data-tour="start"><Link className="btn" to="/app/new">Create a project</Link><Link className="btn line" to="/join">Join a team with a code</Link></div></div>
       )}
       {list?.length > 0 && (
         <ul className="projects">
@@ -47,7 +47,7 @@ export default function Projects() {
               <div className="project-foot">{p.preOralDate ? <Countdown date={p.preOralDate} /> : <span className="pill">No pre-oral date yet</span>}<span className="open">Open <span aria-hidden="true">→</span></span></div>
             </Link></li>
           ))}
-          <li className="add-card"><Link to="/app/new"><span className="plus" aria-hidden="true">+</span><b>Start a new project</b><span className="hint">Get a roadmap made for your stack</span></Link></li>
+          <li className="add-card" data-tour="start"><Link to="/app/new"><span className="plus" aria-hidden="true">+</span><b>Start a new project</b><span className="hint">Get a roadmap made for your stack</span></Link></li>
         </ul>
       )}
     </main>

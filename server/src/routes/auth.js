@@ -224,6 +224,15 @@ router.patch('/me', requireUser, async (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 
+// A guided tour was finished or skipped (done: true), or the person wants to take it again (done: false).
+export const TOURS = ['welcome', 'project', 'instructor', 'admin'];
+router.put('/me/tours', requireUser, async (req, res) => {
+  const data = parse(z.object({ id: z.enum(TOURS, 'Unknown tour.'), done: z.boolean() }), req.body);
+  await User.updateOne({ _id: req.user._id }, data.done ? { $addToSet: { tours: data.id } } : { $pull: { tours: data.id } });
+  const user = await User.findById(req.user._id);
+  res.json({ user: publicUser(user) });
+});
+
 async function confirmPassword(req, value) {
   const { passwordHash } = await User.findById(req.user._id).select('+passwordHash');
   if (!(await bcrypt.compare(value, passwordHash))) throw new HttpError(400, 'Your current password is not correct.', { current: 'Your current password is not correct.' });

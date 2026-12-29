@@ -3,6 +3,8 @@ import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import ProjectNav from './ProjectNav.jsx';
 import Avatar from './Avatar.jsx';
 import Bell from './Bell.jsx';
+import ProfileMenu from './ProfileMenu.jsx';
+import TourHost from './Tour.jsx';
 import SearchHost, { SearchButton, clearRecent } from './Search.jsx';
 import { useSession } from '../session.jsx';
 import { api } from '../api.js';
@@ -48,27 +50,33 @@ export default function Shell() {
   return (
     <>
       <a className="skip" href="#content">Skip to content</a>
-      <header className="top">
+      <header className="top app-top">
         <Link to="/app" aria-label="Capstep, my projects"><Logo /></Link>
         <button ref={toggle} className={`menu-toggle${menu ? ' is-open' : ''}`} aria-expanded={menu} aria-controls="main-nav" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>
           <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
           {unread > 0 && !menu && <span className="dot-badge" aria-hidden="true">{unread}</span>}
         </button>
         {menu && <div className="menu-backdrop" aria-hidden="true" onClick={() => setMenu(false)} />}
-        <nav id="main-nav" ref={drawer} aria-label="Main" className={menu ? 'is-open' : ''} onClick={(e) => { if (e.target.closest('a,button')) setMenu(false); }}>
+        <nav id="main-nav" ref={drawer} aria-label="Main" data-tour="nav" className={menu ? 'is-open' : ''} onClick={(e) => { if (e.target.closest('a,button')) setMenu(false); }}>
           <div className="drawer-head"><Logo /><button className="drawer-close" aria-label="Close menu">✕</button></div>
           {inProject && <div className="drawer-project"><p className="side-label">This project</p><ProjectNav id={inProject} /><p className="side-label">Account</p></div>}
           <NavLink to="/app" end>Projects</NavLink>
           {(user.role === 'instructor' || user.role === 'admin') && <NavLink to="/sections">Sections</NavLink>}
-          {user.role === 'admin' && <Link to="/admin">Admin console</Link>}
           <NavLink to="/help" aria-label={unread ? `Help, ${unread} new ${unread === 1 ? 'answer' : 'answers'}` : undefined}>Help{unread > 0 && <span className="dot-badge" aria-hidden="true">{unread}</span>}</NavLink>
-          <NavLink to="/account" className="account-link"><Avatar name={user.name} src={user.avatar} className="tiny" />Account</NavLink>
-          {install && <button onClick={install}>Install app</button>}
-          <button onClick={() => { setError(null); setAsking(true); }}>Log out</button>
+          {/* On phones the account items live in the drawer; on wider screens they are in the avatar menu. */}
+          {user.role === 'admin' && <Link to="/admin" className="drawer-only">Admin console</Link>}
+          <NavLink to="/account" className="account-link drawer-only"><Avatar name={user.name} src={user.avatar} className="tiny" />Account</NavLink>
+          {install && <button className="drawer-only" onClick={install}>Install app</button>}
+          <button className="drawer-only" onClick={() => { setError(null); setAsking(true); }}>Log out</button>
         </nav>
-        <div className="top-actions"><SearchButton /><Bell /></div>
+        <div className="top-actions">
+          <SearchButton className="search-button search-field" label tour="search" />
+          <Bell />
+          <ProfileMenu user={user} install={install} onLogout={() => { setError(null); setAsking(true); }} />
+        </div>
       </header>
       <SearchHost />
+      <TourHost />
       <div id="content"><Outlet /></div>
       {asking && <Confirm title="Do you want to log out?" yes="Yes, log out" no="Stay logged in" busy={!!busy} error={error?.message} onYes={() => run()} onClose={() => setAsking(false)}>Your saved work is safe. If you are still typing a note or a log, save it first.</Confirm>}
     </>

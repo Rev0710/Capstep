@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useSession } from '../session.jsx';
+import { startTour } from '../components/Tour.jsx';
+import '../components/Tour.css';
 import { api, shrinkImage } from '../api.js';
 import { Confirm, Field, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
 
@@ -33,6 +36,7 @@ export default function Help() {
   return (
     <main className="page">
       <div className="head"><div><p className="eyebrow">Help and support</p><h1>Technical report</h1><p className="lead">Something is not working? Tell the Capstep admins. Add a screenshot so they can see what you see.</p></div></div>
+      <GuidedTours />
       <Problem onRetry={load}>{loadError}</Problem>
       {!data && !loadError && <Loading />}
       {data && <div className="columns help-columns">
@@ -127,6 +131,38 @@ function MyReports({ reports, onChange }) {
         </li>
       ))}</ul>
       {asking && <Confirm title="Delete this report?" yes="Delete report" busy={!!del.busy} error={del.error?.message} onYes={() => del.run(asking)} onClose={() => setAsking(null)}>“{asking.subject}” and its screenshots will be removed. The admins will no longer see it.</Confirm>}
+    </section>
+  );
+}
+
+// Take any guided tour again. Each one opens on the page it explains.
+function GuidedTours() {
+  const { user } = useSession();
+  const navigate = useNavigate();
+  const [note, setNote] = useState('');
+  const go = async (id) => {
+    setNote('');
+    let to = { welcome: '/app', instructor: '/sections', admin: '/admin' }[id];
+    if (id === 'project') {
+      const list = await api.get('/projects').then((r) => r.projects).catch(() => null);
+      if (!list) return setNote('We could not open your projects. Check your connection and try again.');
+      if (!list.length) return setNote('Create or join a project first, then take the project tour.');
+      to = `/app/p/${list[0]._id}`;
+    }
+    startTour(id);
+    navigate(to);
+  };
+  const staff = user.role === 'instructor' || user.role === 'admin';
+  return (
+    <section className="panel">
+      <div className="panel-head"><h2>Guided tours</h2><span className="hint">A short walk through the screens. Take one again any time.</span></div>
+      <div className="tour-list">
+        <button className="btn line" onClick={() => go('welcome')}>Welcome tour</button>
+        <button className="btn line" onClick={() => go('project')}>Project tour</button>
+        {staff && <button className="btn line" onClick={() => go('instructor')}>Instructor tour</button>}
+        {user.role === 'admin' && <button className="btn line" onClick={() => go('admin')}>Admin tour</button>}
+      </div>
+      {note && <p className="hint" role="status">{note}</p>}
     </section>
   );
 }

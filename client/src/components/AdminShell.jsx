@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import './AdminShell.css';
 import Avatar from './Avatar.jsx';
 import SearchHost, { SearchButton, clearRecent } from './Search.jsx';
+import TourHost, { startTour } from './Tour.jsx';
 import { useSession } from '../session.jsx';
 import { api } from '../api.js';
 import { Confirm, Logo, useAction, useTitle } from './ui.jsx';
@@ -19,6 +20,7 @@ const ICONS = {
   student: 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3',
   account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0',
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  tour: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M16.2 7.8l-2.1 6.3-6.3 2.1 2.1-6.3z',
 };
 export const Icon = ({ name, size = 18 }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 
@@ -47,6 +49,7 @@ export default function AdminShell() {
   const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState(false);
   const [badges, setBadges] = useState({});
+  const navigate = useNavigate();
   const toggle = useRef(null);
   const side = useRef(null);
   const { run, busy, error, setError } = useAction(async () => {
@@ -78,19 +81,20 @@ export default function AdminShell() {
         <SearchButton />
       </header>
       <SearchHost />
+      <TourHost />
       {menu && <div className="admin-backdrop" aria-hidden="true" onClick={() => setMenu(false)} />}
       <aside id="admin-side" ref={side} className={`admin-side${menu ? ' is-open' : ''}`} aria-label="Admin console">
         <div className="admin-side-head">
           <Link to="/admin" className="admin-brand" aria-label="Capstep admin console"><Logo size={30} /><span className="admin-tag">Admin</span></Link>
           <button className="admin-close" aria-label="Close menu" onClick={() => setMenu(false)}>✕</button>
         </div>
-        <SearchButton className="search-wide" label />
+        <SearchButton className="search-wide" label tour="a-search" />
         <nav aria-label="Admin pages">
           {GROUPS.map((g) => (
             <div key={g.label} className="admin-group">
               <p className="admin-label">{g.label}</p>
               {g.links.map(([to, label, icon, badge]) => (
-                <NavLink key={label} to={`/admin${to && `/${to}`}`} end={!to} aria-label={badge && badges[badge] ? `${label}, ${badges[badge]} waiting` : undefined}>
+                <NavLink key={label} data-tour={`a-${to || 'home'}`} to={`/admin${to && `/${to}`}`} end={!to} aria-label={badge && badges[badge] ? `${label}, ${badges[badge]} waiting` : undefined}>
                   <Icon name={icon} /><span>{label}</span>{badge && badges[badge] > 0 && <span className="admin-count" aria-hidden="true">{badges[badge]}</span>}
                 </NavLink>
               ))}
@@ -98,8 +102,9 @@ export default function AdminShell() {
           ))}
         </nav>
         <div className="admin-foot">
-          <Link to="/app"><Icon name="student" /><span>Student view</span></Link>
+          <Link to="/app" data-tour="a-student"><Icon name="student" /><span>Student view</span></Link>
           <NavLink to="/admin/account"><Avatar name={user.name} src={user.avatar} className="tiny" /><span className="admin-me"><b>{user.name}</b><small>Account</small></span></NavLink>
+          <button onClick={() => { setMenu(false); if (pathname !== '/admin') navigate('/admin'); startTour('admin'); }}><Icon name="tour" /><span>Take the tour</span></button>
           <button onClick={() => { setError(null); setAsking(true); }}><Icon name="logout" /><span>Log out</span></button>
         </div>
       </aside>

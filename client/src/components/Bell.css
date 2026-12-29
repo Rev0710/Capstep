@@ -1,5 +1,4 @@
 /* ---------- Notification bell ---------- */
-.top nav{margin-left:auto}
 .bell{position:relative;flex:none}
 .bell-button{position:relative;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--navy);cursor:pointer;transition:background .15s,border-color .15s}
 @media(hover:hover){.bell-button:hover{border-color:rgb(var(--ink)/.25)}}

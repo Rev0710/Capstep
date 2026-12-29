@@ -37,6 +37,8 @@ const userSchema = new Schema(
     lastSeenAt: Date,
     // Announcements older than this count as read in the bell.
     announcementsReadAt: Date,
+    // Guided tours this person finished or skipped, so they show only once on every device.
+    tours: { type: [String], default: [] },
   },
   { timestamps: true },
 );

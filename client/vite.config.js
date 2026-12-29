@@ -7,7 +7,9 @@ export default defineConfig({
     react(),
     // Makes Capstep installable. Only the app itself is stored offline, never private data.
     VitePWA({
-      registerType: 'autoUpdate',
+      // The app registers the worker itself (components/UpdateBar.jsx) and asks people to refresh for a new version.
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png'],
       workbox: { navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'] },
       manifest: {

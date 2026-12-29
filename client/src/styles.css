@@ -848,3 +848,8 @@ thead th{font-size:.74rem;font-weight:650;letter-spacing:.06em;text-transform:up
 .tool-icon.on-dark{background:#0e1f33}
 .tool-icon b{font-size:1.15rem;font-weight:800;letter-spacing:-.02em}
 @media(max-width:520px){.tool-card{grid-template-columns:48px minmax(0,1fr);gap:12px;padding:14px}.tool-icon{width:48px;height:48px;border-radius:12px}.tool-icon svg{width:26px;height:26px}.toolkit-head .hint{margin-left:0}}
+
+/* ---------- New version bar ---------- */
+.update-bar{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;width:min(560px,calc(100vw - 24px));display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:14px 16px;border-radius:var(--r-lg);background:var(--navy);color:#fff;box-shadow:0 18px 48px -12px rgb(14 31 51/.45);font-size:.92rem;line-height:1.4}
+.update-bar .row{gap:14px;flex:none}
+.update-bar .link{color:#fff;opacity:.8;min-height:0;padding:0}

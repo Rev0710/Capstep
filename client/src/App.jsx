@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './session.jsx';
 import { AskHost, Loading, Problem } from './components/ui.jsx';
 import Shell from './components/Shell.jsx';
+import UpdateBar from './components/UpdateBar.jsx';
 import Landing from './pages/Landing.jsx';
 import { Login, Signup, Privacy } from './pages/Entry.jsx';
 
@@ -85,6 +86,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <AskHost />
+      <UpdateBar />
     </Suspense>
   );
 }

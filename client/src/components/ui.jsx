@@ -104,9 +104,16 @@ export function Guide({ id, title = 'How this page works', why, steps }) {
   useEffect(() => { try { localStorage.setItem(key, 'seen'); } catch { /* private mode */ } }, [key]);
   return (
     <details className="guide" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{title}</summary>
-      <ol>{steps.map((s) => <li key={s}>{s}</li>)}</ol>
-      {why && <p><b>Why it matters:</b> {why}</p>}
+      <summary>
+        <span className="guide-icon" aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="8.25" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M10 9v5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /><circle cx="10" cy="6.2" r="1.05" fill="currentColor" /></svg></span>
+        <span className="guide-title">{title}</span>
+        <span className="guide-meta">{steps.length} {steps.length === 1 ? 'step' : 'steps'}</span>
+        <span className="guide-chev" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+      </summary>
+      <div className="guide-body">
+        <ol>{steps.map((s) => <li key={s}>{s}</li>)}</ol>
+        {why && <p className="guide-why"><b>Why it matters</b><span>{why}</span></p>}
+      </div>
     </details>
   );
 }

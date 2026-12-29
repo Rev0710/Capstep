@@ -1,0 +1,139 @@
+/* ---------- Log in and Sign up: frosted glass card with a sliding cover ---------- */
+.auth{
+  --auth-bg:#e8f0fc;--glass:rgb(255 255 255/.5);--glass-edge:rgb(255 255 255/.8);--glass-inner:rgb(255 255 255/.35);
+  --glass-shadow:0 40px 90px -40px rgb(22 54 110/.45),0 2px 6px rgb(22 54 110/.06);
+  --field-bg:rgb(255 255 255/.78);--field-edge:rgb(14 31 51/.14);
+  --b1:#5b9dff;--b2:#7cd4fb;--b3:#a9b6ff;--b4:#9cc8ff;--blob-o:.6;
+  --cover-a:#2f7bf0;--cover-b:#1450c2;
+  --ease-slide:cubic-bezier(.65,0,.25,1);
+  position:relative;isolation:isolate;min-height:100dvh;overflow:hidden;display:grid;grid-template-rows:auto 1fr;
+  background:var(--auth-bg);color:var(--navy);
+}
+[data-theme=dark] .auth{
+  --auth-bg:#050a14;--glass:rgb(14 22 38/.55);--glass-edge:rgb(255 255 255/.09);--glass-inner:rgb(255 255 255/.04);
+  --glass-shadow:0 40px 100px -40px rgb(0 0 0/.8),0 0 0 1px rgb(255 255 255/.02);
+  --field-bg:rgb(255 255 255/.05);--field-edge:rgb(255 255 255/.14);
+  --b1:#1d4ed8;--b2:#0e7cc4;--b3:#3b2fb0;--b4:#0b3a8a;--blob-o:.55;
+  --cover-a:#2563eb;--cover-b:#0f3a99;
+}
+
+/* Soft colour shapes that drift behind the glass */
+.auth-blobs{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.auth-blobs i{position:absolute;width:46vmax;height:46vmax;border-radius:50%;filter:blur(70px);opacity:var(--blob-o);will-change:transform}
+.auth-blobs i:nth-child(1){background:var(--b1);top:-18vmax;left:-12vmax;animation:auth-drift-a 22s ease-in-out infinite alternate}
+.auth-blobs i:nth-child(2){background:var(--b2);bottom:-22vmax;right:-14vmax;animation:auth-drift-b 26s ease-in-out infinite alternate}
+.auth-blobs i:nth-child(3){background:var(--b3);top:30%;left:38%;width:30vmax;height:30vmax;animation:auth-drift-c 30s ease-in-out infinite alternate}
+.auth-blobs i:nth-child(4){background:var(--b4);bottom:-10vmax;left:8%;width:26vmax;height:26vmax;animation:auth-drift-a 34s ease-in-out infinite alternate-reverse}
+@keyframes auth-drift-a{to{transform:translate(14vmax,10vmax) scale(1.1)}}
+@keyframes auth-drift-b{to{transform:translate(-16vmax,-8vmax) scale(1.15)}}
+@keyframes auth-drift-c{to{transform:translate(-12vmax,8vmax) scale(.85)}}
+
+.auth-top{display:flex;align-items:center;justify-content:space-between;padding:max(20px,env(safe-area-inset-top)) var(--pad) 0}
+.auth-top .logo{color:var(--navy)}
+.auth-theme{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;border:1px solid var(--glass-edge);background:var(--glass);color:var(--navy);cursor:pointer;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:background-color .2s,transform .2s}
+.auth-theme:hover{background:var(--glass-inner)}
+.auth-theme:active{transform:scale(.96)}
+
+.auth-main{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:clamp(16px,3vh,40px) var(--pad) clamp(24px,5vh,56px)}
+.auth-note{margin:0;font-size:.88rem;color:var(--soft);text-align:center}
+
+/* The glass card */
+.auth-card{
+  position:relative;width:min(1000px,100%);height:min(700px,calc(100dvh - 170px));min-height:600px;
+  display:grid;grid-template-columns:1fr 1fr;border-radius:28px;overflow:hidden;
+  background:linear-gradient(135deg,var(--glass-inner),transparent 40%),var(--glass);
+  border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow),inset 0 1px 0 rgb(255 255 255/.25);
+  -webkit-backdrop-filter:blur(26px) saturate(165%);backdrop-filter:blur(26px) saturate(165%);
+}
+.auth-login{grid-column:1;grid-row:1}
+.auth-signup{grid-column:2;grid-row:1}
+.auth-pane{min-width:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--field-edge) transparent;transition:opacity .35s ease .25s,transform .55s var(--ease-slide)}
+.auth-pane-inner{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:clamp(28px,4vw,52px)}
+.auth-signup .auth-pane-inner{justify-content:flex-start}
+.auth-pane[inert]{opacity:0;transition:opacity .2s ease,transform .55s var(--ease-slide)}
+.auth.is-login .auth-signup{transform:translateX(-12%)}
+.auth.is-signup .auth-login{transform:translateX(12%)}
+.auth-pane h1{margin:0;font-size:clamp(1.8rem,1.4rem + 1vw,2.3rem);letter-spacing:-.02em;outline:none}
+.auth-lead{margin:-4px 0 6px;color:var(--soft)}
+.auth-switch{margin:0;color:var(--soft)}
+.auth-switch .link{font-weight:700;color:var(--brand)}
+.auth form{gap:14px}
+.auth .field input,.auth .field select,.auth .field textarea{background:var(--field-bg);border-color:var(--field-edge)}
+.auth .field input:focus,.auth .field select:focus{background:var(--card)}
+
+/* The coloured glass panel that slides over the form you are not using */
+.auth-cover{position:absolute;inset:0 auto 0 0;width:50%;padding:12px;z-index:2;transform:translateX(100%);transition:transform .7s var(--ease-slide)}
+.auth.is-signup .auth-cover{transform:translateX(0)}
+.auth-cover-track{
+  position:relative;height:100%;display:grid;border-radius:20px;overflow:hidden;color:#fff;
+  background:radial-gradient(120% 80% at 0% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(150deg,var(--cover-a),var(--cover-b));
+  box-shadow:inset 0 1px 0 rgb(255 255 255/.35),inset 0 0 0 1px rgb(255 255 255/.14),0 20px 50px -20px rgb(10 40 120/.6);
+}
+.auth-cover-track::after{content:'';position:absolute;inset:-40% -20% auto auto;width:70%;aspect-ratio:1;border-radius:50%;background:rgb(255 255 255/.12);filter:blur(10px);pointer-events:none}
+.auth-cover-side{grid-area:1/1;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:clamp(28px,3.4vw,44px);transition:opacity .4s ease,transform .7s var(--ease-slide)}
+.auth.is-login .auth-cover-side.for-signup,.auth.is-signup .auth-cover-side.for-login{opacity:0;pointer-events:none}
+.auth.is-login .auth-cover-side.for-signup{transform:translateX(-30%)}
+.auth.is-signup .auth-cover-side.for-login{transform:translateX(30%)}
+.auth-cover h2{margin:0;font-size:clamp(1.5rem,1.2rem + .9vw,2rem);letter-spacing:-.02em;color:#fff}
+.auth-cover p{margin:0;color:rgb(255 255 255/.85);line-height:1.55}
+.auth-cover .btn.ghost{align-self:flex-start;background:rgb(255 255 255/.12);color:#fff;border:1.5px solid rgb(255 255 255/.7);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.auth-cover .btn.ghost:hover{background:#fff;color:var(--cover-b)}
+.auth-perks{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.auth-perks li{display:grid;grid-template-columns:20px 1fr;gap:12px;align-items:start;color:rgb(255 255 255/.88);line-height:1.45}
+.auth-perks svg circle{fill:rgb(255 255 255/.22)}.auth-perks svg path{stroke:#fff}
+.auth-perks b{color:#fff}
+
+/* Example project on the panel, itself a small glass card */
+.auth-mini{padding:16px 18px;border-radius:16px;background:rgb(255 255 255/.14);border:1px solid rgb(255 255 255/.25);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);--ring-rest:rgb(255 255 255/.25)}
+.auth-mini-top{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.auth-mini-top>div{display:grid}
+.auth-mini-top b{font-size:1.05rem}
+.auth-mini-top span{font-size:.82rem;color:rgb(255 255 255/.75)}
+.auth-mini .ring text{fill:#fff;font-size:30px}
+.auth-mini .ring circle:last-of-type{stroke:#fff}
+.auth-mini ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.auth-mini li{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;font-size:.85rem;font-weight:600}
+.auth-mini li>i{height:6px;border-radius:999px;background:rgb(255 255 255/.22);overflow:hidden}
+.auth-mini li>i>i{display:block;height:100%;border-radius:inherit;background:#fff}
+.auth-mini li b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:3.2em}
+
+/* Phone tabs, hidden on wide screens */
+.auth-tabs{display:none}
+
+@media(max-width:860px){
+  .auth-main{justify-content:flex-start;padding-top:16px}
+  .auth-tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;width:min(100%,460px);padding:5px;border-radius:16px;background:var(--glass);border:1px solid var(--glass-edge);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+  .auth-tabs button{position:relative;z-index:1;min-height:44px;border:0;background:none;font:inherit;font-weight:700;color:var(--soft);cursor:pointer;border-radius:12px;transition:color .3s}
+  .auth-tabs button[aria-selected=true]{color:#fff}
+  .auth-tabs-pill{position:absolute;top:5px;bottom:5px;left:5px;width:calc(50% - 5px);border-radius:12px;background:linear-gradient(150deg,var(--cover-a),var(--cover-b));box-shadow:0 8px 20px -8px rgb(20 80 194/.6);transition:transform .5s var(--ease-slide)}
+  .auth.is-signup .auth-tabs-pill{transform:translateX(100%)}
+  .auth-card{width:min(100%,460px);height:auto;min-height:0;grid-template-columns:1fr;border-radius:24px}
+  .auth-cover{display:none}
+  .auth-login,.auth-signup{grid-column:1;grid-row:1;overflow:visible}
+  .auth-pane[inert]{position:absolute;inset:0 0 auto 0;visibility:hidden;transition:opacity .2s ease,transform .5s var(--ease-slide),visibility 0s .5s}
+  .auth.is-login .auth-signup{transform:translateX(30%)}
+  .auth.is-signup .auth-login{transform:translateX(-30%)}
+  .auth-pane-inner{padding:26px 22px;justify-content:flex-start}
+  .auth-pane .auth-switch{display:none}
+  .auth-pane .auth-switch:last-child{display:block}
+  .auth-signup .auth-switch:last-child{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .auth-blobs i{animation:none}
+  .auth-cover,.auth-cover-side,.auth-pane,.auth-tabs-pill{transition-duration:.01s!important;transition-delay:0s!important}
+}
+/* No blur support: make the glass solid enough to read */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .auth-card,.auth-tabs,.auth-theme{background:var(--card)}
+}
+
+/* One glass card for Forgot password, Privacy, Confirm email and two-step login */
+.auth-card.single{display:block;grid-template-columns:none;width:min(100%,520px);height:auto;min-height:0;animation:auth-rise .5s var(--ease-slide)}
+.auth-card.single.wide{width:min(100%,760px)}
+.auth-card.single .auth-pane-inner{min-height:0}
+.auth-card.single .prose h2{font-size:1.15rem;margin:10px 0 0}
+.auth-card.single .prose p{color:var(--soft);line-height:1.6;margin:0}
+.auth.is-single .auth-main{justify-content:center}
+@keyframes auth-rise{from{opacity:0;transform:translateY(14px) scale(.985)}}
+@media(max-width:860px){.auth.is-single .auth-main{justify-content:flex-start;padding-top:20px}}
+@media(prefers-reduced-motion:reduce){.auth-card.single{animation:none}}

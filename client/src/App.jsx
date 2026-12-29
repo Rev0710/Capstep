@@ -6,8 +6,8 @@ import UpdateBar from './components/UpdateBar.jsx';
 import Landing from './pages/Landing.jsx';
 
 const Shell = lazy(() => import('./components/Shell.jsx'));
-const Login = lazy(() => import('./pages/Entry.jsx').then((m) => ({ default: m.Login })));
-const Signup = lazy(() => import('./pages/Entry.jsx').then((m) => ({ default: m.Signup })));
+// Log in and Sign up are one page, so switching between them slides instead of reloading.
+const Auth = lazy(() => import('./pages/Entry.jsx').then((m) => ({ default: m.Auth })));
 const Privacy = lazy(() => import('./pages/Entry.jsx').then((m) => ({ default: m.Privacy })));
 const Projects = lazy(() => import('./pages/Projects.jsx'));
 const NewProject = lazy(() => import('./pages/NewProject.jsx'));
@@ -66,8 +66,8 @@ export default function App() {
     <Suspense fallback={<Loading />}>
       <Routes>
         <Route path="/" element={<Landing />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
+        <Route path="/login" element={<Auth />} />
+        <Route path="/signup" element={<Auth />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/forgot" element={<Forgot />} />
         <Route path="/adviser/:token" element={<Adviser />} />

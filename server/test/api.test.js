@@ -8,7 +8,7 @@ process.env.PUSH_TEST = '1'; // push goes to a fake push service below
 const { config } = await import('../src/config.js');
 const { createApp } = await import('../src/app.js');
 const { seedTemplates, removeLearnPhase, replaceAstro } = await import('../src/data/seed.js');
-const { User, Project, Template, Comment } = await import('../src/models/index.js');
+const { User, Project, Template, Comment, Activity } = await import('../src/models/index.js');
 const { getProgress } = await import('../src/lib/progress.js');
 const { readReview } = await import('../src/lib/ai.js');
 const totp = await import('../src/lib/totp.js');
@@ -1396,4 +1396,98 @@ test('tours: finished or skipped tours are saved on the account and can be taken
   assert.deepEqual((await c('PUT', '/auth/me/tours', { id: 'welcome', done: false })).body.user.tours, ['project']);
   assert.equal((await c('PUT', '/auth/me/tours', { id: 'secret', done: true })).status, 400);
   assert.equal((await client()('PUT', '/auth/me/tours', { id: 'welcome', done: true })).status, 401);
+});
+
+test('activity history: records task, team, log and defense changes, filters them, exports CSV, and undoes a finish', async () => {
+  const [ana, anaInfo] = await signup('hist.ana@gmail.com', { name: 'Ana Reyes' });
+  const [ben, benInfo] = await signup('hist.ben@gmail.com', { name: 'Ben Santos' });
+  const [eve] = await signup('hist.eve@gmail.com', { name: 'Eve Outsider' });
+  let p = (await newProject(ana)).body.project;
+  const url = `/projects/${p._id}`;
+  const code = (await ana('POST', `${url}/code`, { on: true })).body.project.joinCode;
+  await ben('POST', `/projects/join/${code}`);
+  const task = p.tasks[0];
+  await ana('PATCH', `${url}/tasks/${task._id}/assign`, { assignee: benInfo.body.user.id, dueDate: '2027-03-01' });
+  const done = await ben('PATCH', `${url}/tasks/${task._id}`, { finish: true, note: 'Wrote the problem statement with the clinic staff.' });
+  assert.equal(done.status, 200);
+  await ben('POST', `${url}/logs`, { date: '2027-01-05', done: 'Met the clinic staff', hours: 2 });
+  await ana('PUT', `${url}/defense/schedule`, { date: '2027-03-10', time: '09:00', room: 'R1', panel: ['Dr. Cruz'] });
+
+  let h = (await ben('GET', `${url}/activity`)).body;
+  const lines = h.items.map((a) => `${a.who.name} ${a.text}`);
+  assert.ok(lines.includes(`Ben Santos finished “${task.title}”`), lines.join('\n'));
+  assert.ok(lines.includes(`Ana Reyes gave “${task.title}” to Ben Santos, due Mar 1, 2027`));
+  assert.ok(lines.includes('Ben Santos joined the team'));
+  assert.ok(lines.includes('Ben Santos wrote the daily log for Jan 5, 2027 (2 h)'));
+  assert.ok(lines.some((l) => l.startsWith('Ana Reyes set the defense for Mar 10, 2027')));
+  assert.ok(lines.includes('Ana Reyes created the project “Clinic booking”'));
+  assert.deepEqual(h.people.map((x) => x.name), ['Ana Reyes', 'Ben Santos']);
+  assert.equal(h.items[0].kind, 'defense', 'newest first');
+
+  // Filters: kind and person.
+  assert.ok((await ben('GET', `${url}/activity?kind=team`)).body.items.every((a) => a.kind === 'team'));
+  assert.ok((await ben('GET', `${url}/activity?person=${anaInfo.body.user.id}`)).body.items.every((a) => a.who.name === 'Ana Reyes'));
+  // Pages: before is the last id of the page.
+  const first = (await ben('GET', `${url}/activity?limit=2`)).body;
+  assert.equal(first.items.length, 2);
+  assert.equal(first.more, true);
+  const next = (await ben('GET', `${url}/activity?limit=2&before=${first.items[1].id}`)).body;
+  assert.notEqual(next.items[0].id, first.items[0].id);
+
+  // Only the person who finished the task can undo it, and only once.
+  const finish = h.items.find((a) => a.action === 'task.done');
+  assert.equal(finish.canUndo, true);
+  assert.equal((await ana('GET', `${url}/activity`)).body.items.find((a) => a.id === finish.id).canUndo, false);
+  assert.equal((await ana('POST', `${url}/activity/${finish.id}/undo`)).status, 403);
+  const undone = await ben('POST', `${url}/activity/${finish.id}/undo`);
+  assert.equal(undone.status, 200);
+  assert.equal(undone.body.project.tasks.find((t) => t._id === task._id).status, 'todo');
+  assert.equal((await ben('POST', `${url}/activity/${finish.id}/undo`)).status, 404);
+  h = (await ben('GET', `${url}/activity`)).body;
+  assert.equal(h.items[0].text, `undid finishing of “${task.title}”`);
+  assert.match(h.items.find((a) => a.id === finish.id).text, /\(undone\)$/);
+
+  // An old change cannot be undone.
+  await ben('PATCH', `${url}/tasks/${task._id}`, { finish: true });
+  const again = (await ben('GET', `${url}/activity`)).body.items[0];
+  await Activity.collection.updateOne({ _id: new mongoose.Types.ObjectId(again.id) }, { $set: { createdAt: new Date(Date.now() - 11 * 60_000) } });
+  assert.equal((await ben('POST', `${url}/activity/${again.id}/undo`)).status, 409);
+
+  // CSV for a spreadsheet, and outsiders see nothing.
+  const csv = await ana('GET', `${url}/activity/export.csv`);
+  assert.equal(csv.status, 200);
+  assert.match(csv.body.toString(), /Date and time \(Manila\),Person,Type,What happened/);
+  assert.match(csv.body.toString(), /Ben Santos,Team,joined the team/);
+  assert.equal((await eve('GET', `${url}/activity`)).status, 404);
+  assert.equal((await eve('GET', `${url}/activity/export.csv`)).status, 404);
+
+  // My activity, across my projects.
+  const mine = (await ben('GET', '/activity')).body;
+  assert.ok(mine.items.length >= 3 && mine.items.every((a) => a.who.name === 'Ben Santos'));
+  assert.equal(mine.items[0].projectTitle, 'Clinic booking');
+  assert.equal(mine.projects.length, 1);
+
+  // The PDF report can include the history.
+  const pdf = await ana('GET', `${url}/report.pdf?history=1`);
+  assert.equal(pdf.status, 200);
+
+  // Deleting the project deletes its history.
+  await ana('DELETE', url);
+  assert.equal(await Activity.countDocuments({ project: p._id }), 0);
+});
+
+test('activity history: the section instructor can read it, but not undo', async () => {
+  const [teacher, tInfo] = await signup('hist.teacher@gmail.com', { name: 'Tess Teacher' });
+  await User.updateOne({ _id: tInfo.body.user.id }, { role: 'instructor' });
+  const [lead] = await signup('hist.lead@gmail.com', { name: 'Lea Lead' });
+  const sec = (await teacher('POST', '/sections', { name: 'BSIT 4B' })).body.section;
+  const p = (await newProject(lead)).body.project;
+  await lead('POST', `/projects/${p._id}/section`, { code: sec.code });
+  await lead('PATCH', `/projects/${p._id}/tasks/${p.tasks[0]._id}`, { finish: true, note: 'Wrote the problem statement with the clinic staff.' });
+  const base = `/sections/${sec.id}/projects/${p._id}/activity`;
+  const h = (await teacher('GET', base)).body;
+  assert.ok(h.items.some((a) => a.text === 'joined the class section “BSIT 4B”'));
+  assert.ok(h.items.every((a) => a.canUndo === false));
+  assert.equal((await teacher('POST', `${base}/${h.items[0].id}/undo`)).status, 404);
+  assert.equal((await teacher('GET', `${base}/export.csv`)).status, 200);
 });

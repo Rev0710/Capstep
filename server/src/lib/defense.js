@@ -5,6 +5,7 @@ import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { HttpError, parse, checkId } from './http.js';
+import { record } from './activity.js';
 
 export const MAX_PANEL = 7;
 export const MAX_CRITERIA = 10;
@@ -118,14 +119,17 @@ export function defenseRouter(open, who, addTasks) {
       Object.assign(d, data, { setBy: role, proposal: undefined });
     }
     await project.save();
+    await record(project, req.user, d.proposal?.date ? 'defense.proposed' : 'defense.set', { data: { date: data.date, time: data.time } });
     send(res, project, role);
   });
 
   // The leader takes back a proposal, or the instructor turns it down.
   router.delete('/proposal', async (req, res) => {
     const { project, role } = await load(req, 'leader', 'instructor');
+    const had = !!ensure(project).proposal?.date;
     ensure(project).proposal = undefined;
     await project.save();
+    if (had) await record(project, req.user, role === 'instructor' ? 'defense.declined' : 'defense.withdrawn');
     send(res, project, role);
   });
 
@@ -136,6 +140,7 @@ export function defenseRouter(open, who, addTasks) {
     const { date, time, room, panel } = d.proposal;
     Object.assign(d, { date, time, room, panel: [...panel], setBy: 'instructor', proposal: undefined });
     await project.save();
+    await record(project, req.user, 'defense.accepted', { data: { date } });
     send(res, project, role);
   });
 
@@ -145,6 +150,7 @@ export function defenseRouter(open, who, addTasks) {
     if (d.sheets.length) throw new HttpError(409, 'Scores are already typed in. Delete the score sheets first to change the parts.');
     d.rubric = parse(rubric, req.body).rubric;
     await project.save();
+    await record(project, req.user, 'defense.rubric');
     send(res, project, role);
   });
 
@@ -169,6 +175,7 @@ export function defenseRouter(open, who, addTasks) {
     if (old) Object.assign(old, sheet, { added: Math.min(old.added || 0, sheet.revisions.length) });
     else d.sheets.push(sheet);
     await project.save();
+    await record(project, req.user, 'defense.sheet', { data: { panelist, verdict: VERDICTS[data.verdict] } });
     send(res, project, role);
   });
 
@@ -179,6 +186,7 @@ export function defenseRouter(open, who, addTasks) {
     if (!sheet) throw new HttpError(404, 'We could not find that score sheet.');
     d.sheets.pull(sheet._id);
     await project.save();
+    await record(project, req.user, 'defense.sheet_deleted', { data: { panelist: sheet.panelist } });
     send(res, project, role);
   });
 
@@ -201,6 +209,7 @@ export function defenseRouter(open, who, addTasks) {
     })));
     for (const s of d.sheets) s.added = s.revisions.length;
     await project.save();
+    await record(project, req.user, 'defense.revisions', { data: { count: titles.length } });
     send(res, project, role, { added: titles.length });
   });
 

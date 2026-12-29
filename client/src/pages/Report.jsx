@@ -8,6 +8,7 @@ const label = (t) => (t.countedAnyway ? 'Counted by the student. The AI guide su
 export default function Report() {
   const { project, setProject } = useOutletContext();
   const [range, setRange] = useState({ from: '', to: '' });
+  const [history, setHistory] = useState(false);
   const [summary, setSummary] = useState(project.panelSummary);
   const [r, setR] = useState(null);
   const [error, setError] = useState('');
@@ -22,7 +23,7 @@ export default function Report() {
   const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'project';
   const act = useAction(async (what) => {
     if (summary !== project.panelSummary) setProject((await api.patch(`/projects/${project._id}`, { panelSummary: summary })).project);
-    if (what === 'pdf') await download(`/projects/${project._id}/report.pdf?${query}`, `${slug}-pre-oral-report.pdf`, 'application/pdf');
+    if (what === 'pdf') await download(`/projects/${project._id}/report.pdf?${query}${history ? '&history=1' : ''}`, `${slug}-pre-oral-report.pdf`, 'application/pdf');
     if (what === 'csv') await download(`/projects/${project._id}/report.csv?${query}`, `${slug}-daily-log.csv`, 'text/csv');
   });
   const checks = [
@@ -44,6 +45,7 @@ export default function Report() {
           {missing.length > 0 && <p>Your report has no {missing.join(', ').replace(/, ([^,]*)$/, ' or $1')} yet. <Link to="../details">Add details</Link></p>}
           <Field label="What we did for this pre-oral" area rows="7" maxLength="3000" value={summary} onChange={(e) => setSummary(e.target.value)} hint="What did you finish, what was difficult and what comes next?" />
           <div className="two"><Field label="Log from" type="date" value={range.from} max={range.to || undefined} onChange={(e) => setRange({ ...range, from: e.target.value })} /><Field label="Log until" type="date" value={range.to} min={range.from || undefined} onChange={(e) => setRange({ ...range, to: e.target.value })} /></div>
+          <label className="tick report-history"><input type="checkbox" checked={history} onChange={(e) => setHistory(e.target.checked)} /><span>Add the project history to the PDF (tasks, team and defense, for the same dates)</span></label>
           <Problem>{act.error?.message}</Problem>
           <div className="row"><button className="btn" disabled={!!act.busy} onClick={() => act.run('pdf')}>{act.busy === 'pdf' ? 'Preparing…' : 'Download PDF'}</button><button className="btn line" disabled={!!act.busy} onClick={() => act.run('csv')}>{act.busy === 'csv' ? 'Preparing…' : 'Download log for Excel'}</button><button className="btn line" disabled={!!act.busy || summary === project.panelSummary} onClick={() => act.run('save')}>Save summary</button></div>
         </section>

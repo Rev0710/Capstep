@@ -11,6 +11,7 @@ export const projectPages = [
   ['daily', 'Daily log', 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4'],
   ['tools', 'Tools', 'M8 7l-5 5 5 5M16 7l5 5-5 5'],
   ['defense', 'Defense', 'M12 3l9 4-9 4-9-4zM7 9v5c0 1.7 2.2 3 5 3s5-1.3 5-3V9M21 7v6'],
+  ['history', 'History', 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2'],
   ['report', 'Report', 'M6 3h8l4 4v14H6zM9 12h6M9 16h6'],
 ];
 

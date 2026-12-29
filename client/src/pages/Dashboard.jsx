@@ -3,6 +3,8 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { api, due, niceDate, today } from '../api.js';
 import AskGuide from '../components/AskGuide.jsx';
 import Contributions from '../components/Contributions.jsx';
+import HistoryFeed from '../components/History.jsx';
+import { projectLink } from './History.jsx';
 import { Bar, Check, Guide, Problem, Ring } from '../components/ui.jsx';
 
 const DAY = 86_400_000;
@@ -10,7 +12,7 @@ const daysUntil = (d) => Math.round((Date.parse(d) - Date.parse(today())) / DAY)
 const shortDate = (d) => new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 export default function Dashboard() {
-  const { project } = useOutletContext();
+  const { project, setProject } = useOutletContext();
   const p = project.progress;
   const next = project.tasks.find((t) => t._id === p.nextTaskId);
   const team = project.people.length > 1;
@@ -30,11 +32,6 @@ export default function Dashboard() {
   // Tasks where the newest comment is from the adviser, so the team should reply.
   const feedback = project.tasks.filter((t) => project.comments?.[t._id]?.waiting);
 
-  // The latest finished tasks and logs, newest first.
-  const activity = [
-    ...project.tasks.filter((t) => t.status === 'done' && t.completedAt).map((t) => ({ key: `t${t._id}`, at: t.completedAt, kind: 'task', who: t.completedByName, text: t.title })),
-    ...(logs || []).map((l) => ({ key: `l${l._id}`, at: l.date, kind: 'log', who: l.mine ? 'You' : l.by, text: l.done })),
-  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 6);
 
   return (
     <main className="page">
@@ -93,15 +90,8 @@ export default function Dashboard() {
           {assigned.length > 8 && <p className="hint">And {assigned.length - 8} more on the roadmap.</p>}
         </section>}
         <section className="panel wide">
-          <div className="panel-head"><h2>Recent activity</h2>{team && <Link to="team">Team ({project.people.length})</Link>}</div>
-          {logs && activity.length === 0 && <p className="hint">Finished tasks and daily logs will show here.</p>}
-          <ul className="activity">{activity.map((a) => (
-            <li key={a.key} className={`act-${a.kind}`}>
-              <span className="dot" aria-hidden="true">{a.kind === 'task' ? <Check size={20} /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" /></svg>}</span>
-              <div><p><b>{a.kind === 'task' ? 'Finished a task' : 'Wrote a daily log'}</b>{team && a.who && <> · {a.who}</>}</p><p className="text">{a.text}</p></div>
-              <time dateTime={a.at}>{shortDate(a.at)}</time>
-            </li>
-          ))}</ul>
+          <div className="panel-head"><h2>Recent activity</h2><Link to="history">See all</Link></div>
+          <HistoryFeed base={`/projects/${project._id}/activity`} compact filters={false} limit={6} linkTo={projectLink()} onUndone={(r) => setProject(r.project)} />
         </section>
       </div>
     </main>

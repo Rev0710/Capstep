@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { activityRouter } from './activity.js';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { Section, Project, Log } from '../models/index.js';
@@ -110,6 +111,7 @@ async function openTeam(req) {
   if (!project) throw new HttpError(404, 'This team is not in the section anymore.');
   return project;
 }
+router.use('/:sectionId/projects/:projectId/activity', activityRouter(openTeam));
 router.use('/:sectionId/projects/:projectId/defense', defenseRouter(openTeam, () => 'instructor'));
 router.use('/:sectionId/projects/:projectId', reviewRouter(openTeam, (req) => `${req.user.name} (instructor)`));
 

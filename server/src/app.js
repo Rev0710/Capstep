@@ -20,6 +20,7 @@ import chat from './routes/chat.js';
 import notifications from './routes/notifications.js';
 import pushRoutes from './routes/push.js';
 import users from './routes/users.js';
+import { mine as myActivity } from './routes/activity.js';
 
 export function createApp() {
   const app = express();
@@ -57,6 +58,7 @@ export function createApp() {
   app.use('/api/sections', requireUser, sections);
   app.use('/api/admin', requireUser, requireAdmin, admin);
   app.use('/api/search', requireUser, requireVerified, search);
+  app.use('/api/activity', requireUser, requireVerified, myActivity);
 
   app.use((req, res) => res.status(404).json({ error: 'We could not find that.' }));
   app.use((err, req, res, next) => {

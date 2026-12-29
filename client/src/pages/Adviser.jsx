@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api, due, niceDate } from '../api.js';
 import Comments from '../components/Comments.jsx';
 import Contributions from '../components/Contributions.jsx';
+import HistoryFeed from '../components/History.jsx';
 import DefensePanel from '../components/DefensePanel.jsx';
 import { Bar, Check, Circle, Loading, Logo, Problem, Ring, useTitle } from '../components/ui.jsx';
 
@@ -70,6 +71,7 @@ export default function Adviser({ staff }) {
           <button role="tab" aria-selected={tab === 'roadmap'} className={tab === 'roadmap' ? 'on' : ''} onClick={() => setTab('roadmap')}>Roadmap and proof</button>
           <button role="tab" aria-selected={tab === 'logs'} className={tab === 'logs' ? 'on' : ''} onClick={() => setTab('logs')}>Daily log</button>
           {(staff || project.defense?.date) && <button role="tab" aria-selected={tab === 'defense'} className={tab === 'defense' ? 'on' : ''} onClick={() => setTab('defense')}>Defense</button>}
+          {staff && <button role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>History</button>}
           {project.people.length > 1 && <button role="tab" aria-selected={tab === 'contrib'} className={tab === 'contrib' ? 'on' : ''} onClick={() => setTab('contrib')}>Who did what</button>}
         </div>
 
@@ -117,6 +119,7 @@ export default function Adviser({ staff }) {
         </>}
 
         {tab === 'contrib' && <Contributions base={base} />}
+        {tab === 'history' && staff && <section className="panel"><HistoryFeed base={`${base}/activity`} exportName={project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'team'} /></section>}
         {tab === 'defense' && (staff ? <DefensePanel base={`${base}/defense`} /> : <DefenseBrief d={project.defense} />)}
         {tab === 'logs' && <section className="panel">
           <h2>Daily log</h2>

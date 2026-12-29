@@ -19,6 +19,9 @@ import { reviewTask, askGuide, aiReady } from '../lib/ai.js';
 import { methods } from '../data/templates.js';
 import { toolsFor } from '../data/tools.js';
 import { buildReport, reportPdf, logCsv, fileName, namesOf } from '../lib/report.js';
+import { record, taskState, listActivity, activityQuery } from '../lib/activity.js';
+import { activityRouter } from './activity.js';
+import { Activity } from '../models/index.js';
 
 const router = Router();
 const MAX_IMAGES = 3;
@@ -109,6 +112,7 @@ router.post('/', async (req, res) => {
     tasks,
     tools: template.tools.filter((t) => t.only === 'all' || (t.only === 'installable') === installable),
   });
+  await record(project, req.user, 'project.created', { data: { title: project.title } });
   res.status(201).json({ project: await view(project, req.user) });
 });
 
@@ -116,10 +120,16 @@ router.get('/:id', async (req, res) => res.json({ project: await view(await open
 
 router.patch('/:id', async (req, res) => {
   const project = await open(req);
-  project.set(parse(z.object({ ...details, panelSummary: text(3000, 'Your summary') }).partial(), req.body));
+  const data = parse(z.object({ ...details, panelSummary: text(3000, 'Your summary') }).partial(), req.body);
+  const changed = Object.keys(data).filter((k) => JSON.stringify(project.get(k) ?? '') !== JSON.stringify(data[k] ?? ''));
+  project.set(data);
   await project.save();
+  if (changed.length) await record(project, req.user, 'project.edited', { data: { fields: listWords(changed.map((k) => FIELD_WORDS[k] || k)) } });
   res.json({ project: await view(project, req.user) });
 });
+
+const FIELD_WORDS = { title: 'title', description: 'description', method: 'development model', team: 'team names', adviser: 'adviser', school: 'school', preOralDate: 'pre-oral date', panelSummary: 'panel summary' };
+const listWords = (w) => (w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`);
 
 // The leader joins a class section with the instructor's code, so the instructor can follow the team.
 router.post('/:id/section', async (req, res) => {
@@ -129,18 +139,21 @@ router.post('/:id/section', async (req, res) => {
   if (!found) throw new HttpError(400, 'This section code is not correct. Check it with your instructor.', { code: 'This section code is not correct. Check it with your instructor.' });
   project.section = found._id;
   await project.save();
+  await record(project, req.user, 'team.section', { data: { name: found.name } });
   res.json({ project: await view(project, req.user) });
 });
 router.delete('/:id/section', async (req, res) => {
   const project = await openAsOwner(req);
+  const old = project.section && (await Section.findById(project.section).lean());
   project.section = undefined;
   await project.save();
+  await record(project, req.user, 'team.section_left', { data: { name: old?.name || '' } });
   res.json({ project: await view(project, req.user) });
 });
 
 router.delete('/:id', async (req, res) => {
   const project = await openAsOwner(req);
-  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id }), Notice.deleteMany({ project: project._id })]);
+  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id }), Notice.deleteMany({ project: project._id }), Activity.deleteMany({ project: project._id })]);
   await project.deleteOne();
   res.json({ ok: true });
 });
@@ -174,14 +187,17 @@ router.post('/join/:code', byUser, async (req, res) => {
     if (project.members.length + 1 >= MAX_PEOPLE) throw new HttpError(400, `This team is full. A project can have up to ${MAX_PEOPLE} people.`);
     project.members.push({ user: req.user._id, joinedAt: new Date() });
     await project.save();
+    await record(project, req.user, 'team.joined');
   }
   res.json({ id: project._id });
 });
 // A new code replaces the old one. Turning it off stops new people from joining.
 router.post('/:id/code', async (req, res) => {
   const project = await openAsOwner(req);
-  project.joinCode = parse(z.object({ on: z.boolean() }), req.body).on ? newCode() : '';
+  const { on } = parse(z.object({ on: z.boolean() }), req.body);
+  project.joinCode = on ? newCode() : '';
   await project.save();
+  await record(project, req.user, 'team.code', { data: { on } });
   res.json({ project: await view(project, req.user) });
 });
 // The owner can remove anyone. A teammate can only remove themselves.
@@ -194,6 +210,7 @@ router.delete('/:id/members/:userId', async (req, res) => {
   project.members = project.members.filter((m) => String(m.user) !== id);
   unassign(project, id);
   await project.save();
+  await record(project, req.user, leaving ? 'team.left' : 'team.removed', { data: leaving ? {} : { who: (await namesOf([id]))(id) } });
   res.json(leaving ? { ok: true } : { project: await view(project, req.user) });
 });
 
@@ -201,8 +218,10 @@ router.delete('/:id/members/:userId', async (req, res) => {
 // A new link replaces the old one, so the leader can stop a link that was shared by mistake.
 router.post('/:id/adviser', async (req, res) => {
   const project = await openAsOwner(req);
-  project.adviserToken = parse(z.object({ on: z.boolean() }), req.body).on ? randomBytes(24).toString('base64url') : '';
+  const { on } = parse(z.object({ on: z.boolean() }), req.body);
+  project.adviserToken = on ? randomBytes(24).toString('base64url') : '';
   await project.save();
+  await record(project, req.user, 'team.adviser', { data: { on } });
   res.json({ project: await view(project, req.user) });
 });
 router.get('/:id/tasks/:taskId/comments', async (req, res) => {
@@ -232,6 +251,7 @@ router.patch('/:id/people/:userId', async (req, res) => {
   if (String(project.owner) === id) project.ownerRole = teamRole;
   else project.members.find((m) => String(m.user) === id).role = teamRole;
   await project.save();
+  await record(project, req.user, 'team.role', { data: { who: (await namesOf([id]))(id), role: teamRole } });
   res.json({ project: await view(project, req.user) });
 });
 
@@ -241,6 +261,7 @@ router.patch('/:id/tasks/:taskId/assign', async (req, res) => {
   // startDate is left out by older screens; then the old start date stays.
   const data = parse(z.object({ assignee: z.string().max(40), dueDate: optionalDay, startDate: optionalDay.optional() }), req.body);
   const before = `${task.assignee || ''}|${task.dueDate}`;
+  const was = task.assignee;
   if (!data.assignee) {
     if (data.dueDate) throw new HttpError(400, 'Choose who will do it first.', { assignee: 'Choose who will do it first.' });
     task.assignee = undefined;
@@ -256,7 +277,12 @@ router.patch('/:id/tasks/:taskId/assign', async (req, res) => {
     task.startDate = start;
   }
   await project.save();
-  if (before !== `${task.assignee || ''}|${task.dueDate}`) await noticeAssigned(project, task, req.user);
+  if (before !== `${task.assignee || ''}|${task.dueDate}`) {
+    await noticeAssigned(project, task, req.user);
+    const names = await namesOf([was, task.assignee]);
+    if (task.assignee) await record(project, req.user, 'task.assigned', { task, data: { to: names(task.assignee), due: task.dueDate } });
+    else if (was) await record(project, req.user, 'task.unassigned', { task, data: { from: names(was) } });
+  }
   res.json({ project: await view(project, req.user) });
 });
 
@@ -282,8 +308,12 @@ router.post('/:id/tasks', async (req, res) => {
   const at = project.tasks.findLastIndex((t) => t.phaseKey === data.phaseKey) + 1 || project.tasks.length;
   project.tasks.splice(at, 0, { ...data, key: `custom-${randomBytes(4).toString('hex')}`, custom: true });
   await project.save();
+  await record(project, req.user, 'task.added', { task: project.tasks[at] });
   res.status(201).json({ project: await view(project, req.user), taskId: project.tasks[at]._id });
 });
+
+// What happened in the project. The team can undo their own finish or reopen for a few minutes.
+router.use('/:id/activity', activityRouter(open, { afterUndo: async (p, req) => ({ project: await view(p, req.user) }) }));
 
 // Defense schedule, score sheet and scores. The leader types in the scores; teammates read them once complete.
 router.use('/:id/defense', defenseRouter(open, (req, p) => (isOwner(p, req.user) ? 'leader' : 'member'), (project, phaseKey, tasks) => {
@@ -298,6 +328,7 @@ router.patch('/:id/tasks/:taskId/details', async (req, res) => {
   Object.assign(task, parse(taskText, req.body));
   task.rev += 1;
   await project.save();
+  await record(project, req.user, 'task.edited', { task });
   res.json({ project: await view(project, req.user) });
 });
 
@@ -307,6 +338,7 @@ router.delete('/:id/tasks/:taskId', async (req, res) => {
   const images = [...task.images];
   project.tasks.pull(task._id);
   await project.save();
+  await record(project, req.user, 'task.deleted', { data: { task: task.title } });
   await Promise.all([Image.deleteMany({ _id: { $in: images }, project: project._id }), Comment.deleteMany({ project: project._id, task: task._id }), Notice.deleteMany({ project: project._id, task: task._id })]);
   res.json({ project: await view(project, req.user) });
 });
@@ -325,6 +357,7 @@ router.patch('/:id/tasks/:taskId', async (req, res) => {
   if (data.note !== undefined) task.note = data.note;
   if (data.links !== undefined) task.links = data.links;
   if (changed) clearReview(task);
+  const prior = taskState(task);
 
   if (data.finish === true) {
     if (task.note.length < 20 && !task.links.length && !task.images.length) throw new HttpError(400, 'Show what you did first. Write at least 20 characters, or add a link or a screenshot.');
@@ -336,6 +369,8 @@ router.patch('/:id/tasks/:taskId', async (req, res) => {
   }
   task.rev += 1;
   await project.save();
+  if (data.finish === true && prior.status !== 'done') await record(project, req.user, 'task.done', { task, undo: prior });
+  else if (data.finish === false && prior.status === 'done') await record(project, req.user, 'task.reopened', { task, undo: prior });
   res.json({ project: await view(project, req.user) });
 });
 
@@ -372,6 +407,7 @@ router.post('/:id/tasks/:taskId/review', async (req, res) => {
   const task = findTask(project, req.params.taskId);
   const same = task.note === target.note && String(task.links) === String(target.links) && String(task.images) === String(target.images);
   if (!same) throw new HttpError(409, 'You changed your proof while the AI guide was checking it. Please ask again.');
+  const prior = taskState(task);
   task.review = { ...review, at: new Date() };
   task.countedAnyway = false;
   if (review.verdict === 'needs_fix') {
@@ -381,6 +417,8 @@ router.post('/:id/tasks/:taskId/review', async (req, res) => {
   }
   task.rev += 1;
   await project.save();
+  if (task.status === 'done' && prior.status !== 'done') await record(project, req.user, 'task.done_ai', { task, undo: prior });
+  else if (task.status === 'needs_fix') await record(project, req.user, 'task.needs_fix', { task });
   res.json({ project: await view(project, req.user) });
 });
 
@@ -401,6 +439,7 @@ router.post('/:id/tasks/:taskId/images', express.raw({ type: Object.keys(signatu
   task.rev += 1;
   clearReview(task);
   await project.save();
+  await record(project, req.user, 'file.added', { task });
   res.status(201).json({ project: await view(project, req.user) });
 });
 
@@ -414,6 +453,7 @@ router.delete('/:id/tasks/:taskId/images/:imageId', async (req, res) => {
   clearReview(task);
   await project.save();
   await Image.deleteOne({ _id: id, project: project._id });
+  await record(project, req.user, 'file.removed', { task });
   res.json({ project: await view(project, req.user) });
 });
 
@@ -447,7 +487,9 @@ function readLog(project, body) {
 router.post('/:id/logs', async (req, res) => {
   const project = await open(req);
   if ((await Log.countDocuments({ project: project._id })) >= 2000) throw new HttpError(400, 'This project has reached the limit of 2,000 entries.');
-  res.status(201).json({ log: await Log.create({ ...readLog(project, req.body), project: project._id, owner: req.user._id }) });
+  const log = await Log.create({ ...readLog(project, req.body), project: project._id, owner: req.user._id });
+  await record(project, req.user, 'log.added', { data: { date: log.date, hours: log.hours } });
+  res.status(201).json({ log });
 });
 router.put('/:id/logs/:logId', async (req, res) => {
   const project = await open(req);
@@ -455,12 +497,14 @@ router.put('/:id/logs/:logId', async (req, res) => {
   if (!log) throw new HttpError(404, 'We could not find that entry among your own logs.');
   log.set(readLog(project, req.body));
   await log.save();
+  await record(project, req.user, 'log.edited', { data: { date: log.date } });
   res.json({ log });
 });
 router.delete('/:id/logs/:logId', async (req, res) => {
   const project = await open(req);
-  const { deletedCount } = await Log.deleteOne({ _id: checkId(req.params.logId), project: project._id, owner: req.user._id });
-  if (!deletedCount) throw new HttpError(404, 'We could not find that entry among your own logs.');
+  const log = await Log.findOneAndDelete({ _id: checkId(req.params.logId), project: project._id, owner: req.user._id });
+  if (!log) throw new HttpError(404, 'We could not find that entry among your own logs.');
+  await record(project, req.user, 'log.deleted', { data: { date: log.date } });
   res.json({ ok: true });
 });
 
@@ -484,6 +528,13 @@ router.get('/:id/report', async (req, res) => res.json(await buildReport(await o
 router.get('/:id/report.pdf', async (req, res) => {
   const project = await open(req);
   const report = await buildReport(project, parse(range, req.query));
+  // The project history, when the team asks for it: tasks, team and defense, without the daily log entries already in the report.
+  if (req.query.history === '1') {
+    const { from, to } = parse(range, req.query);
+    const found = await listActivity({ ...activityQuery({ project: project._id }, { from, to }), kind: { $in: ['task', 'team', 'defense'] } }, null, { limit: 300 });
+    report.history = found.items.reverse().map((a) => ({ at: a.at, line: `${a.who.name} ${a.text}` }));
+    report.historyMore = found.more;
+  }
   const pdf = await reportPdf(report, project, req.user.name);
   res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${fileName(project)}-pre-oral-report.pdf"` }).send(pdf);
 });

@@ -268,6 +268,13 @@ export async function reportPdf(r, project, studentName) {
   if (!left.length) say('All tasks are finished.');
   for (const p of left) { room(40); say(p.title, { font: 'bold', gap: 1 }); say(p.remaining.map((t) => `${t.title}${t.needsFix ? ' (needs a fix)' : ''}${t.assignee ? ` (${t.assignee}, due ${longDate(t.dueDate)}${t.late ? ', late' : ''})` : ''}`).join(', ') + '.', { gap: 7 }); }
 
+  if (r.history) {
+    heading('Project history');
+    say(r.history.length ? `What the team did, in order${r.historyMore ? ' (the latest 300 entries)' : ''}. Daily logs are listed above.` : 'Nothing was recorded for these dates.', { size: 9.5 });
+    const when = (d) => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
+    for (const h of r.history) { room(28); say(`${when(h.at)}: ${h.line}`, { size: 9.5, gap: 2 }); }
+  }
+
   heading('Planned tools');
   say([...new Set(r.tools.map((t) => t.name))].join(', ') + '.');
 

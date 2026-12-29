@@ -5,6 +5,7 @@ import Avatar, { squarePicture } from '../components/Avatar.jsx';
 import { ask, Field, Problem, useAction, useTitle } from '../components/ui.jsx';
 import { PasswordField, PasswordRules } from './Entry.jsx';
 import ExpertisePicker from '../components/Expertise.jsx';
+import HistoryFeed from '../components/History.jsx';
 import { getTheme, setTheme } from '../theme.js';
 import { pushState, turnOn, turnOff } from '../push.js';
 
@@ -44,6 +45,11 @@ export default function Account() {
         {b.error && !Object.keys(b.error.fields || {}).length && <Problem>{b.error.message}</Problem>}
         <div className="row"><button className="btn" disabled={!!b.busy}>Change password</button><span role="status">{saved === 'password' && 'Changed. Other devices were signed out.'}</span></div>
       </form>
+      <section className="panel my-activity" aria-labelledby="mine-title">
+        <h2 id="mine-title">My activity</h2>
+        <p className="hint">What you did in all your projects, newest first.</p>
+        <HistoryFeed base="/activity" mine linkTo={(a) => (a.task && !a.action.endsWith('deleted') ? `/app/p/${a.project}/roadmap?task=${a.task}` : `/app/p/${a.project}/history`)} />
+      </section>
       <form className="danger" onSubmit={(e) => { e.preventDefault(); ask('Delete your account and all of your projects? You cannot undo this.', { yes: 'Delete my account', danger: true }).then((ok) => ok && c.run()); }}><h2>Delete my account</h2><p>This removes the projects that only you use, with their proof, screenshots and daily logs. Team projects stay with your teammates, without your name. Download your reports first.</p>
         <PasswordField label="Current password" autoComplete="current-password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} error={c.error?.message} />
         <button className="btn line" disabled={!confirmPw || !!c.busy}>Delete my account</button>

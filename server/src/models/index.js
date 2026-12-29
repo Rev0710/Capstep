@@ -218,6 +218,25 @@ const adminLogSchema = new Schema(
 );
 adminLogSchema.index({ createdAt: -1 });
 
+// What happened in a project, in order: tasks, team, defense, logs and files. Kept for the life of the project.
+const activitySchema = new Schema(
+  {
+    project: { type: Schema.Types.ObjectId, required: true },
+    actor: { type: Schema.Types.ObjectId, ref: 'User' },
+    actorName: String, // kept, so the entry still reads well if the account is deleted
+    kind: { type: String, enum: ['task', 'team', 'defense', 'files'], required: true },
+    action: { type: String, required: true },
+    task: Schema.Types.ObjectId,
+    data: { type: Schema.Types.Mixed, default: {} }, // the words that fill the sentence, such as the task title
+    undo: Schema.Types.Mixed, // how the task was before, for a quick undo
+    undone: { type: Boolean, default: false },
+  },
+  { timestamps: { createdAt: true, updatedAt: false }, minimize: false },
+);
+activitySchema.index({ project: 1, createdAt: -1 });
+activitySchema.index({ actor: 1, createdAt: -1 });
+export const Activity = model('Activity', activitySchema);
+
 export const User = model('User', userSchema);
 export const AdminLog = model('AdminLog', adminLogSchema);
 

@@ -40,12 +40,21 @@ async function remind(user, projects) {
       ops.push({ updateOne: { filter: { user: user._id, key }, update: { $setOnInsert: { project: p._id, task: t._id, kind, text: t.dueDate } }, upsert: true } });
     }
   }
+  for (const p of projects) {
+    const date = p.defense?.date;
+    if (!date || date < today) continue;
+    const days = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+    const when = days <= 1 ? '1' : days <= 7 ? '7' : '';
+    if (!when) continue;
+    const key = `defense${when}:${p._id}:${date}`;
+    ops.push({ updateOne: { filter: { user: user._id, key }, update: { $setOnInsert: { project: p._id, kind: 'defense', text: date, by: [p.defense.time, p.defense.room].filter(Boolean).join(' · ') } }, upsert: true } });
+  }
   if (ops.length) await Notice.bulkWrite(ops, { ordered: false }).catch((err) => { if (err.code !== 11000 && !err.writeErrors) throw err; });
 }
 
 router.get('/', async (req, res) => {
   const me = req.user;
-  const projects = await Project.find({ $or: [{ owner: me._id }, { 'members.user': me._id }] }).select('title tasks._id tasks.title tasks.assignee tasks.status tasks.dueDate').lean();
+  const projects = await Project.find({ $or: [{ owner: me._id }, { 'members.user': me._id }] }).select('title tasks._id tasks.title tasks.assignee tasks.status tasks.dueDate defense.date defense.time defense.room').lean();
   await remind(me, projects);
   const byId = new Map(projects.map((p) => [String(p._id), p]));
 
@@ -56,7 +65,7 @@ router.get('/', async (req, res) => {
   for (const n of stored) {
     const p = byId.get(String(n.project));
     const t = p?.tasks.find((x) => String(x._id) === String(n.task));
-    const gone = !p || (n.task && !t) || ((n.kind === 'due' || n.kind === 'late') && (t.status === 'done' || String(t.assignee) !== String(me._id) || t.dueDate !== n.text));
+    const gone = !p || (n.task && !t) || (n.kind === 'defense' && (p.defense?.date !== n.text || n.text < dayIn(0))) || ((n.kind === 'due' || n.kind === 'late') && (t.status === 'done' || String(t.assignee) !== String(me._id) || t.dueDate !== n.text));
     if (gone) { if (!n.read) stale.push(n._id); continue; }
     if (items.length < 30) items.push({ id: n._id, kind: n.kind, project: n.project, projectTitle: p.title, task: n.task || null, taskTitle: t?.title || '', by: n.by, text: n.text, count: n.count, at: n.createdAt, read: n.read });
   }

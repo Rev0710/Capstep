@@ -6,6 +6,8 @@ import { HttpError, parse, checkId } from '../lib/http.js';
 import { getProgress } from '../lib/progress.js';
 import { buildReport, reportPdf, fileName, namesOf } from '../lib/report.js';
 import { commentSummary, listComments, addComment } from '../lib/comments.js';
+import { contributions, contribQuery } from '../lib/contrib.js';
+import { defenseBrief } from '../lib/defense.js';
 
 // Pages for the adviser, opened with the secret link. No account: the link is the key,
 // and it only allows reading the project and writing comments.
@@ -36,6 +38,7 @@ export function reviewRouter(open, commenter) {
         title: p.title, description: p.description, typeTitle: p.typeTitle, adviser: p.adviser, school: p.school, preOralDate: p.preOralDate,
         people: [{ name: names(p.owner), leader: true, teamRole: role(p.owner, p.ownerRole) }, ...p.members.map((m) => ({ name: names(m.user), leader: false, teamRole: role(m.user, m.role) }))],
         progress: getProgress(p),
+        defense: defenseBrief(p),
         tasks: p.tasks.map((t) => ({ _id: t._id, phaseKey: t.phaseKey, title: t.title, how: t.how, proof: t.proof, status: t.status, note: t.note, links: t.links, images: t.images, completedAt: t.completedAt, completedByName: t.completedBy ? names(t.completedBy) : '', assigneeName: t.assignee ? names(t.assignee) : '', dueDate: t.dueDate, countedAnyway: t.countedAnyway })),
         comments: await commentSummary(p._id),
       },
@@ -47,6 +50,11 @@ export function reviewRouter(open, commenter) {
     const logs = await Log.find({ project: p._id }).sort('-date -createdAt').lean();
     const names = await namesOf(logs.map((l) => l.owner));
     res.json({ logs: logs.map((l) => ({ _id: l._id, date: l.date, hours: l.hours, done: l.done, problem: l.problem, next: l.next, task: l.task, by: names(l.owner) })) });
+  });
+
+  router.get('/contributions', async (req, res) => {
+    const { days } = parse(contribQuery, req.query);
+    res.json(await contributions(await open(req), { days }));
   });
 
   router.get('/images/:imageId', async (req, res) => {

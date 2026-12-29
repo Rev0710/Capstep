@@ -6,6 +6,7 @@ import { avatarUrl } from './auth.js';
 import { getProgress } from './progress.js';
 import { methods } from '../data/templates.js';
 import { toolsFor } from '../data/tools.js';
+import { defenseView } from './defense.js';
 
 const asset = (name) => fileURLToPath(new URL(`../../assets/${name}`, import.meta.url));
 const NAVY = '#0e1f33';
@@ -60,9 +61,16 @@ export async function buildReport(project, { from, to, today }) {
     contributions: everyone.length < 2 ? [] : everyone.map((id) => {
       const own = logs.filter((l) => String(l.owner) === id);
       const assigned = project.tasks.filter((t) => String(t.assignee) === id);
-      return { name: names(id), role: roleOf(id), assigned: assigned.length, late: assigned.filter(late).length, tasks: project.tasks.filter((t) => t.status === 'done' && String(t.completedBy) === id).length, entries: own.length, hours: Math.round(own.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10 };
+      const mine = project.tasks.filter((t) => t.status === 'done' && String(t.completedBy) === id);
+      const dated = assigned.filter((t) => t.dueDate && (t.status === 'done' || t.dueDate < day));
+      return { name: names(id), role: roleOf(id), assigned: assigned.length, late: assigned.filter(late).length, tasks: mine.length,
+        dated: dated.length, onTime: dated.filter((t) => t.status === 'done' && doneOn(t) <= t.dueDate).length,
+        byPhase: progress.phases.map((p) => ({ title: p.title, count: mine.filter((t) => t.phaseKey === p.key).length })).filter((p) => p.count),
+        entries: own.length, hours: Math.round(own.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10 };
     }),
     totals: { hours: Math.round(logs.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10, days: new Set(logs.map((l) => l.date)).size },
+    // The defense result, only once every panelist's sheet is in.
+    defense: (() => { const d = defenseView(project); return d.complete ? d : null; })(),
     tools: toolsFor(project.type, project.installable).map((t) => ({ part: t.part, name: t.name, why: t.why })),
   };
 }
@@ -161,21 +169,56 @@ export async function reportPdf(r, project, studentName) {
 
   if (r.contributions.length) {
     heading('Team contribution');
-    say('Counted from the tasks each person finished and the daily logs they wrote. Late counts tasks the leader assigned that were finished after, or are still open past, their due date.', { gap: 8 });
-    const at = [M, M + 200, M + 265, M + 330, M + 395];
-    const line = (cells, font, y) => cells.forEach((c, i) => doc.font(font).fontSize(10).fillColor(NAVY).text(c, at[i], y, { width: i ? 60 : 190, align: i ? 'right' : 'left' }));
-    room(24 + r.contributions.length * 30);
-    line(['Name and role', 'Tasks', 'Late', 'Logs', 'Hours'], 'bold', doc.y);
+    say('Counted from the tasks each person finished and the daily logs they wrote. On time counts the tasks the leader gave them with a due date that were finished by that date; a task still open after its due date counts as not on time.', { gap: 8 });
+    const at = [M, M + 190, M + 245, M + 300, M + 375, M + 425];
+    const widths = [180, 50, 50, 70, 45, 45];
+    const line = (cells, font, y) => cells.forEach((c, i) => doc.font(font).fontSize(10).fillColor(NAVY).text(c, at[i], y, { width: widths[i], align: i ? 'right' : 'left' }));
+    const all = r.contributions.reduce((s, c) => s + c.tasks, 0);
+    room(24 + r.contributions.length * 44);
+    line(['Name and role', 'Tasks', 'Share', 'On time', 'Logs', 'Hours'], 'bold', doc.y);
     doc.y += 4;
     for (const c of r.contributions) {
       room(30);
       const y = doc.y;
       doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.7).strokeColor(LINE).stroke();
       doc.y = y + 7;
-      line(['', c.tasks, c.assigned ? c.late : '–', c.entries, c.hours].map(String), 'body', y + 7);
-      doc.font('body').fontSize(10).fillColor(NAVY).text(c.name, M, y + 7, { width: 190 }); // last, because a long name can wrap
-      if (c.role) doc.fontSize(9).fillColor('#55657a').text(c.role, M, doc.y + 1, { width: 190 });
-      doc.y += 7;
+      line(['', c.tasks, all ? `${Math.round((c.tasks / all) * 100)}%` : '–', c.dated ? `${c.onTime} of ${c.dated}` : '–', c.entries, c.hours].map(String), 'body', y + 7);
+      // A share bar under the numbers.
+      const barX = at[1] + 10; const barW = at[5] + widths[5] - barX;
+      doc.roundedRect(barX, y + 22, barW, 4, 2).fill(LINE);
+      if (all && c.tasks) doc.roundedRect(barX, y + 22, Math.max(4, (barW * c.tasks) / all), 4, 2).fill(SKY);
+      doc.font('body').fontSize(10).fillColor(NAVY).text(c.name, M, y + 7, { width: 180 }); // last, because a long name can wrap
+      if (c.role) doc.fontSize(9).fillColor('#55657a').text(c.role, M, doc.y + 1, { width: 180 });
+      if (c.byPhase.length) doc.fontSize(8.5).fillColor('#55657a').text(c.byPhase.map((p) => `${p.title} ${p.count}`).join(' · '), M, doc.y + 1, { width: 180 });
+      doc.y = Math.max(doc.y + 7, y + 34); // room for the share bar
+    }
+  }
+
+  if (r.defense) {
+    const d = r.defense;
+    heading('Defense result');
+    say(`${longDate(d.date)}${d.time ? `, ${d.time}` : ''}${d.room ? `, ${d.room}` : ''}. Panel: ${d.panel.join(', ')}.`, { gap: 6 });
+    say(`Average: ${d.summary.averagePoints} of ${d.max} points (${d.summary.average}%). Decision of most panelists: ${d.summary.verdictLabel}.`, { font: 'bold', gap: 10 });
+    const at = [M, M + 250, M + 330];
+    room(24 + d.sheets.length * 22);
+    const line = (cells, font, y) => cells.forEach((c, i) => doc.font(font).fontSize(10).fillColor(NAVY).text(c, at[i], y, { width: i === 0 ? 240 : i === 1 ? 70 : W - 330, align: i === 1 ? 'right' : 'left' }));
+    line(['Panelist', 'Score', 'Decision'], 'bold', doc.y);
+    doc.y += 4;
+    for (const s of d.sheets) {
+      room(22);
+      const y = doc.y;
+      doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.7).strokeColor(LINE).stroke();
+      line([s.panelist, `${s.total} of ${d.max}`, s.verdictLabel], 'body', y + 6);
+      doc.y = y + 22;
+    }
+    doc.y += 6;
+    say('Score by part (average of the panel)', { font: 'bold', gap: 4 });
+    d.rubric.forEach((c, i) => say(`${c.title}: ${d.summary.byPart[i]} of ${c.points}`, { gap: 1 }));
+    const revs = d.sheets.filter((s) => s.revisions.length);
+    if (revs.length) {
+      doc.y += 6;
+      say('Revisions asked by the panel', { font: 'bold', gap: 4 });
+      for (const s of revs) for (const t of s.revisions) say(`• ${t} (${s.panelist})`, { gap: 2 });
     }
   }
 

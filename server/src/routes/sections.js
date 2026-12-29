@@ -6,6 +6,7 @@ import { HttpError, parse, checkId } from '../lib/http.js';
 import { getProgress } from '../lib/progress.js';
 import { namesOf } from '../lib/report.js';
 import { reviewRouter } from './adviser.js';
+import { defenseRouter, defenseBrief } from '../lib/defense.js';
 
 // Class sections for instructors. An instructor sees only their own sections; admins see all of them.
 const router = Router();
@@ -67,6 +68,7 @@ router.get('/:sectionId', async (req, res) => {
       percent: progress.percent, doneTasks: progress.doneTasks, totalTasks: progress.totalTasks,
       late: p.tasks.filter((t) => t.dueDate && t.status !== 'done' && t.dueDate < day).length,
       lastActivity: last || null,
+      defense: defenseBrief(p),
     };
   }).sort((a, b) => a.title.localeCompare(b.title));
   res.json({ section: show(section, teams.length), teams });
@@ -108,6 +110,7 @@ async function openTeam(req) {
   if (!project) throw new HttpError(404, 'This team is not in the section anymore.');
   return project;
 }
+router.use('/:sectionId/projects/:projectId/defense', defenseRouter(openTeam, () => 'instructor'));
 router.use('/:sectionId/projects/:projectId', reviewRouter(openTeam, (req) => `${req.user.name} (instructor)`));
 
 export default router;

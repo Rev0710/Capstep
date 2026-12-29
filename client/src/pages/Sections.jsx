@@ -93,7 +93,7 @@ function SectionPage({ sid }) {
       {teams.length === 0 ? <div className="empty-soft"><p><b>No teams yet.</b></p><p className="hint">Team leaders open their project, go to <b>Details</b>, and type the code {s.code} under Class section.</p></div> : (
         <section className="panel">
           <div className="scroll"><table className="admin-table section-table">
-            <thead><tr><th scope="col">Team</th><th scope="col">Progress</th><th scope="col">Late tasks</th><th scope="col">Last activity</th><th scope="col">Pre-oral</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Team</th><th scope="col">Progress</th><th scope="col">Late tasks</th><th scope="col">Last activity</th><th scope="col">Pre-oral</th><th scope="col">Defense</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{teams.map((t) => (
               <tr key={t.id}>
                 <th scope="row"><Link to={`/sections/${sid}/p/${t.id}`}><b>{t.title}</b></Link><span className="hint">{t.leader}{t.people > 1 ? ` + ${t.people - 1}` : ''} · {t.typeTitle}</span></th>
@@ -101,6 +101,7 @@ function SectionPage({ sid }) {
                 <td>{t.late ? <span className="pill late">{t.late} late</span> : <span className="hint">None</span>}</td>
                 <td>{ago(t.lastActivity)}</td>
                 <td>{niceDate(t.preOralDate) || <span className="hint">Not set</span>}</td>
+                <td>{t.defense?.date ? niceDate(t.defense.date) : <span className="hint">Not set</span>}{t.defense?.proposal && <Link className="pill" to={`/sections/${sid}/p/${t.id}?tab=defense`}>Proposal waiting</Link>}{t.defense?.summary && <span className="hint">{t.defense.summary.verdictLabel}</span>}</td>
                 <td><button className="link" disabled={!!act.busy} onClick={() => ask(`Remove ${t.title} from ${s.name}? The project itself stays; the leader can join again with the code.`, { yes: 'Remove team' }).then((ok) => ok && act.run('drop', t.id))}>Remove</button></td>
               </tr>
             ))}</tbody>

@@ -83,6 +83,21 @@ const projectTask = new Schema({
   countedAnyway: { type: Boolean, default: false },
 });
 
+// The defense: when and where, the panel, the score sheet (rubric) and each panelist's scores.
+// In a class section the instructor sets the schedule; the leader can only propose one.
+const defenseSlot = { date: { type: String, default: '' }, time: { type: String, default: '' }, room: { type: String, default: '' }, panel: [String] };
+const defenseSchema = new Schema(
+  {
+    ...defenseSlot,
+    setBy: { type: String, default: '' }, // leader or instructor
+    proposal: new Schema({ ...defenseSlot, at: Date }, { _id: false }),
+    rubric: [new Schema({ title: String, points: Number })],
+    // Typed in by the leader from the paper sheets. scores follow the rubric order.
+    sheets: [new Schema({ panelist: String, scores: [Number], verdict: { type: String, enum: ['passed', 'revisions', 'redefense'] }, revisions: [String], added: { type: Number, default: 0 }, at: Date })],
+  },
+  { _id: false },
+);
+
 const projectSchema = new Schema(
   {
     owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -106,6 +121,7 @@ const projectSchema = new Schema(
     school: { type: String, default: '' },
     preOralDate: { type: String, default: '' },
     panelSummary: { type: String, default: '' },
+    defense: { type: defenseSchema, default: () => ({}) },
     phases: [new Schema(phaseFields, { _id: false })],
     tasks: [projectTask],
     tools: [new Schema({ part: String, name: String, why: String, learnUrl: String }, { _id: false })],
@@ -238,7 +254,7 @@ const noticeSchema = new Schema({
   user: { type: Schema.Types.ObjectId, required: true },
   project: { type: Schema.Types.ObjectId, required: true },
   task: Schema.Types.ObjectId,
-  kind: { type: String, enum: ['assigned', 'due', 'late', 'comment'], required: true },
+  kind: { type: String, enum: ['assigned', 'due', 'late', 'comment', 'defense'], required: true },
   by: { type: String, default: '' }, // who did it
   text: { type: String, default: '' }, // a short part of the comment, or the due date
   count: { type: Number, default: 1 }, // comments on the same task are grouped until read

@@ -23,6 +23,7 @@ function describe(n) {
   const task = <b>{n.taskTitle}</b>;
   if (n.kind === 'assigned') return { icon: 'task', text: <>{n.by} gave you {task}{n.text && <>, due {dayName(n.text)}</>}.</> };
   if (n.kind === 'due') return { icon: 'clock', text: <>{task} is due {dayName(n.text)}.</> };
+  if (n.kind === 'defense') return { icon: 'defense', text: <>Your defense for <b>{n.projectTitle}</b> is {dayName(n.text) === 'tomorrow' || dayName(n.text) === 'today' ? dayName(n.text) : `on ${dayName(n.text)}`}{n.by && <>, {n.by}</>}.</> };
   if (n.kind === 'late') return { icon: 'late', text: <>{task} is late. It was due {dayName(n.text)}.</> };
   return { icon: 'comment', text: <>{n.count > 1 ? `${n.count} new comments` : `${n.by} commented`} on {task}: <q>{n.text}</q></> };
 }
@@ -32,6 +33,7 @@ const icons = {
   late: 'M12 8v5M12 16h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   comment: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
   chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',
+  defense: 'M12 3l9 4-9 4-9-4zM7 9v5c0 1.7 2.2 3 5 3s5-1.3 5-3V9M21 7v6',
 };
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
@@ -97,7 +99,7 @@ export default function Bell() {
             {data?.items.map((n) => {
               const { icon, text } = describe(n);
               return (
-                <li key={n.id}><button className={`bell-item${n.read ? '' : ' unread'}`} onClick={() => go(`/app/p/${n.project}/roadmap?task=${n.task}`, n.id)}>
+                <li key={n.id}><button className={`bell-item${n.read ? '' : ' unread'}`} onClick={() => go(n.kind === 'defense' ? `/app/p/${n.project}/defense` : `/app/p/${n.project}/roadmap?task=${n.task}`, n.id)}>
                   <span className={`bell-icon ${icon}`}><Icon d={icons[icon]} /></span>
                   <span className="bell-text"><span>{text}</span><small>{n.projectTitle} · {ago(n.at)}</small></span>
                   {!n.read && <span className="bell-dot" aria-label="New" />}

@@ -1,0 +1,66 @@
+/* ---------- Who did what (contribution chart) ----------
+   Phase colors: the validated categorical order (blue, orange, aqua, yellow, magenta, green),
+   stepped separately for light and dark. Identity never rests on color alone: legend, labels, table view. */
+.contrib{display:grid;gap:14px;
+  --p0:#257de0;--p1:#f47230;--p2:#00b894;--p3:#f2a600;--p4:#ee7fac;--p5:#008a17}
+[data-theme=dark] .contrib{--p0:#338ced;--p1:#e76624;--p2:#00a888;--p3:#d28e05;--p4:#e24d8b;--p5:#0aac23}
+.contrib-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px 16px}
+.contrib-head h2{margin-bottom:2px}
+.contrib-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.78rem;color:var(--soft)}
+.contrib-legend li{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:3px;background:var(--c)}
+.p0{--c:var(--p0)}.p1{--c:var(--p1)}.p2{--c:var(--p2)}.p3{--c:var(--p3)}.p4{--c:var(--p4)}.p5{--c:var(--p5)}
+
+.contrib-rows{display:grid}
+.contrib-rows>li{display:grid;grid-template-columns:minmax(150px,200px) minmax(0,1fr) auto;gap:8px 20px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.contrib-rows>li:first-child{border-top:0;padding-top:4px}
+.c-person{display:flex;align-items:center;gap:10px;min-width:0}
+.c-person>div{display:grid;min-width:0}
+.c-person b{font-size:.9rem;font-weight:620;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-person .hint{font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-bar{display:flex;align-items:center;gap:10px;min-width:0}
+.c-track{flex:1;min-width:60px;height:14px;display:flex}
+.c-stack{display:flex;gap:2px;height:100%;min-width:0}
+.c-seg{position:relative;min-width:4px;height:100%;background:var(--c);border-radius:0}
+.c-seg:first-child{border-radius:4px 0 0 4px}.c-seg:last-child{border-radius:0 4px 4px 0}.c-seg:only-child{border-radius:4px}
+.c-value{flex:none;min-width:88px;font-size:.82rem;color:var(--soft);font-variant-numeric:tabular-nums}
+.c-value b{color:var(--navy);font-size:.95rem}
+/* Hover: the phase and its count */
+.c-seg::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translate(-50%,4px);padding:4px 8px;border-radius:6px;background:var(--night);color:var(--on-night);font-size:.72rem;font-weight:600;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s,transform .12s;z-index:5}
+@media(hover:hover){.c-seg:hover::after{opacity:1;transform:translate(-50%,0)}.c-seg:hover{filter:brightness(1.08)}}
+.c-stats{display:flex;gap:18px}
+.c-stats>div{display:grid;gap:0;min-width:64px}
+.c-stats dt{font-size:.7rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.c-stats dd{font-size:.9rem;font-weight:620;font-variant-numeric:tabular-nums;white-space:nowrap}
+.c-stats small{margin-left:4px;font-size:.72rem;font-weight:700;padding:1px 5px;border-radius:4px}
+.c-stats small.good{background:var(--bg-ok);color:#0b7a3b}
+.c-stats small.mid{background:var(--bg-warn);color:var(--warn-text)}
+.c-stats small.low{background:var(--bg-danger);color:var(--danger-text)}
+[data-theme=dark] .c-stats small.good{color:#5fd68f}
+
+.contrib-table{width:100%;font-size:.86rem}
+.contrib-table td{text-align:right;font-variant-numeric:tabular-nums}
+.contrib-table th[scope=col]:not(:first-child){text-align:right}
+.contrib-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 16px;border-top:1px solid var(--line);padding-top:10px}
+.contrib-foot .hint{font-size:.78rem;max-width:60ch}
+.contrib-skeleton{height:120px;border-radius:var(--r-md);background:linear-gradient(90deg,var(--surface-2),var(--line),var(--surface-2));background-size:200% 100%;animation:c-shine 1.2s linear infinite}
+@keyframes c-shine{to{background-position:-200% 0}}
+
+/* Dashboard card */
+.contrib-mini{display:grid;gap:8px}
+.contrib-mini li{display:grid;grid-template-columns:minmax(90px,140px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:.86rem}
+.contrib-mini .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.contrib-mini .c-track{height:8px;border-radius:4px;background:var(--track)}
+.contrib-mini .c-fill{display:block;height:100%;border-radius:4px;background:var(--brand)}
+.contrib-mini .num{font-size:.8rem;color:var(--soft);font-variant-numeric:tabular-nums}
+
+@media(max-width:720px){
+  .contrib-rows>li{grid-template-columns:minmax(0,1fr);gap:8px}
+  .c-stats{gap:24px}
+}
+/* Same column widths in every row, so all bars share one scale */
+.contrib-rows>li{grid-template-columns:minmax(150px,200px) minmax(0,1fr) 210px}
+.c-value{min-width:96px}
+.c-stats>div:first-child{width:60px;min-width:0}
+.c-stats>div:last-child{width:130px;min-width:0}
+@media(max-width:720px){.contrib-rows>li{grid-template-columns:minmax(0,1fr)}}

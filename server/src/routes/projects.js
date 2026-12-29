@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { contributions, contribQuery } from '../lib/contrib.js';
+import { defenseRouter, defenseBrief } from '../lib/defense.js';
 import express from 'express';
 import mongoose from 'mongoose';
 import { EXPERTISE } from '../data/expertise.js';
@@ -58,7 +60,7 @@ function checkOpen(project, task) {
 }
 // What the app receives. Only the owner gets the join code.
 async function view(p, user) {
-  const { members, joinCode, adviserToken, owner, section, ...project } = p.toObject({ versionKey: false });
+  const { members, joinCode, adviserToken, owner, section, defense, ...project } = p.toObject({ versionKey: false });
   const inSection = section && (await Section.findById(section).lean());
   const names = await namesOf([owner, ...members.map((m) => m.user), ...project.tasks.map((t) => t.completedBy), ...project.tasks.map((t) => t.assignee)]);
   const role = isOwner(p, user) ? 'owner' : 'member';
@@ -68,6 +70,7 @@ async function view(p, user) {
     // teamRole is the leader's choice, or else the person's own expertise. chosenRole is only the leader's choice.
     people: [{ id: owner, name: names(owner), avatar: names.avatar(owner), role: 'owner', chosenRole: project.ownerRole, expertise: names.expertise(owner), teamRole: project.ownerRole || names.expertise(owner) }, ...members.map((m) => ({ id: m.user, name: names(m.user), avatar: names.avatar(m.user), role: 'member', chosenRole: m.role, expertise: names.expertise(m.user), teamRole: m.role || names.expertise(m.user), joinedAt: m.joinedAt }))],
     tools: toolsFor(project.type, project.installable),
+    defense: defenseBrief(p),
     me: { id: user._id, role },
     ...(role === 'owner' ? { joinCode, adviserToken } : {}),
     adviserOn: !!adviserToken,
@@ -282,6 +285,13 @@ router.post('/:id/tasks', async (req, res) => {
   res.status(201).json({ project: await view(project, req.user), taskId: project.tasks[at]._id });
 });
 
+// Defense schedule, score sheet and scores. The leader types in the scores; teammates read them once complete.
+router.use('/:id/defense', defenseRouter(open, (req, p) => (isOwner(p, req.user) ? 'leader' : 'member'), (project, phaseKey, tasks) => {
+  if (project.tasks.filter((t) => t.custom).length + tasks.length > MAX_CUSTOM_TASKS) throw new HttpError(400, `A project can have at most ${MAX_CUSTOM_TASKS} added tasks. Delete some added tasks first.`);
+  const at = project.tasks.findLastIndex((t) => t.phaseKey === phaseKey) + 1 || project.tasks.length;
+  project.tasks.splice(at, 0, ...tasks.map((t) => ({ ...t, phaseKey, custom: true })));
+}));
+
 router.patch('/:id/tasks/:taskId/details', async (req, res) => {
   const project = await openAsOwner(req);
   const task = customTask(project, req.params.taskId);
@@ -463,6 +473,12 @@ router.post('/:id/ask', async (req, res) => {
 
 /* ---------- Panel report ---------- */
 const range = z.object({ from: optionalDay.default(''), to: optionalDay.default(''), today: optionalDay.default('') }).refine((r) => !r.from || !r.to || r.from <= r.to, 'The first date must come before the last date.');
+
+// Who did what, for the Team page and the Dashboard.
+router.get('/:id/contributions', async (req, res) => {
+  const { days } = parse(contribQuery, req.query);
+  res.json(await contributions(await open(req), { days, avatars: true }));
+});
 
 router.get('/:id/report', async (req, res) => res.json(await buildReport(await open(req), parse(range, req.query))));
 router.get('/:id/report.pdf', async (req, res) => {

@@ -314,7 +314,7 @@ test('a team shares one project, with clear limits for teammates', async () => {
   assert.equal((await ana('GET', `${url}/images/${image}`)).status, 200);
   assert.equal((await eve('GET', `${url}/images/${image}`)).status, 404);
   const report = (await ana('GET', `${url}/report`)).body;
-  assert.deepEqual(report.contributions, [{ name: 'Ana Cruz', role: '', assigned: 0, late: 0, tasks: 0, entries: 0, hours: 0 }, { name: 'Ben Santos', role: '', assigned: 0, late: 0, tasks: 1, entries: 1, hours: 2 }]);
+  assert.deepEqual(report.contributions, [{ name: 'Ana Cruz', role: '', assigned: 0, late: 0, tasks: 0, dated: 0, onTime: 0, byPhase: [], entries: 0, hours: 0 }, { name: 'Ben Santos', role: '', assigned: 0, late: 0, tasks: 1, dated: 0, onTime: 0, byPhase: [{ title: 'Plan', count: 1 }], entries: 1, hours: 2 }]);
   assert.equal((await ana('GET', `${url}/report.pdf`)).status, 200);
 
   // Teammates cannot do what only the owner may do.
@@ -1091,4 +1091,125 @@ test('timeline: tasks get an optional start date that must not be after the due 
   assert.deepEqual([task.assignee, task.startDate], [leadId, '']);
   task = (await lead('PATCH', url, { assignee: '', dueDate: '' })).body.project.tasks.find((x) => x._id === t._id);
   assert.deepEqual([task.assignee ?? '', task.startDate, task.dueDate], ['', '', '']);
+});
+
+test('contributions: tasks, share, on-time rate, phases and hours per person', async () => {
+  const [lead] = await signup('contrib.lead@gmail.com', { name: 'Cora Lead' });
+  const [mem] = await signup('contrib.mem@gmail.com', { name: 'Milo Member' });
+  const p = (await newProject(lead)).body.project;
+  const joinCode = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${joinCode}`);
+  const memId = (await mem('GET', '/auth/me')).body.user.id;
+  const url = `/projects/${p._id}`;
+  const [a, b, c] = p.tasks;
+  const note = 'Finished it and checked it with the team.';
+  await lead('PATCH', `${url}/tasks/${a._id}/assign`, { assignee: memId, dueDate: '2099-01-01' });
+  await lead('PATCH', `${url}/tasks/${c._id}/assign`, { assignee: memId, dueDate: '2020-01-01' }); // open and overdue
+  await mem('PATCH', `${url}/tasks/${a._id}`, { note, finish: true });
+  await lead('PATCH', `${url}/tasks/${b._id}`, { note, finish: true });
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  await mem('POST', `${url}/logs`, { date: today, done: 'Interviewed two clinic staff.', hours: 3 });
+  await lead('POST', `${url}/logs`, { date: '2020-02-02', done: 'Wrote the first draft.', hours: 2 });
+
+  const all = await mem('GET', `${url}/contributions`);
+  assert.equal(all.status, 200);
+  const milo = all.body.people.find((x) => x.name === 'Milo Member');
+  const cora = all.body.people.find((x) => x.name === 'Cora Lead');
+  assert.deepEqual([milo.tasks, milo.share, milo.onTime, milo.dated, milo.hours, milo.byPhase[a.phaseKey]], [1, 50, 1, 2, 3, 1]);
+  assert.deepEqual([cora.tasks, cora.share, cora.hours, cora.leader], [1, 50, 2, true]);
+  assert.deepEqual(all.body.totals, { tasks: 2, hours: 5 });
+  // The last 7 days leave out the old log and the task that was due in 2020.
+  const week = (await mem('GET', `${url}/contributions?days=7`)).body;
+  assert.deepEqual([week.totals.hours, week.people.find((x) => x.name === 'Milo Member').dated], [3, 1]);
+  assert.equal((await mem('GET', `${url}/contributions?days=9`)).status, 400);
+  const [stranger] = await signup('contrib.out@gmail.com');
+  assert.equal((await stranger('GET', `${url}/contributions`)).status, 404);
+  // The same numbers reach the report.
+  const report = (await lead('GET', `${url}/report`)).body;
+  const row = report.contributions.find((x) => x.name === 'Milo Member');
+  assert.deepEqual([row.onTime, row.dated, row.byPhase[0].count], [1, 2, 1]);
+  assert.equal((await lead('GET', `${url}/report.pdf`)).status, 200);
+});
+
+test('defense: schedule, proposals in a section, score sheets, hidden scores, revisions as tasks and reminders', async () => {
+  const [lead] = await signup('def.lead@gmail.com', { name: 'Dina Lead' });
+  const [mem] = await signup('def.mem@gmail.com', { name: 'Marco Mem' });
+  const p = (await newProject(lead)).body.project;
+  const joinCode = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${joinCode}`);
+  const url = `/projects/${p._id}/defense`;
+  const soon = new Date(Date.now() + 3 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+
+  // A new project starts with the ready-made 100-point sheet and no schedule.
+  let d = (await lead('GET', url)).body.defense;
+  assert.deepEqual([d.date, d.max, d.rubric.length, d.role, d.inSection], ['', 100, 6, 'leader', false]);
+  // Without a section the leader sets the schedule. Teammates cannot.
+  assert.equal((await mem('PUT', `${url}/schedule`, { date: soon })).status, 403);
+  assert.equal((await lead('PUT', `${url}/schedule`, { date: soon, time: '25:00' })).status, 400);
+  assert.equal((await lead('PUT', `${url}/schedule`, { date: soon, panel: ['Dr. Reyes', 'dr. reyes'] })).status, 400);
+  d = (await lead('PUT', `${url}/schedule`, { date: soon, time: '09:30', room: 'Room 301', panel: ['Dr. Reyes', 'Prof. Lim'] })).body.defense;
+  assert.deepEqual([d.date, d.time, d.room, d.panel, d.setBy], [soon, '09:30', 'Room 301', ['Dr. Reyes', 'Prof. Lim'], 'leader']);
+  assert.equal((await mem('GET', `/projects/${p._id}`)).body.project.defense.date, soon);
+
+  // The sheet can change until scores are typed in.
+  d = (await lead('PUT', `${url}/rubric`, { rubric: [{ title: 'Problem', points: 40 }, { title: 'System demo', points: 60 }] })).body.defense;
+  assert.equal(d.max, 100);
+  assert.equal((await lead('PUT', `${url}/sheets`, { panelist: 'Dr. Reyes', scores: [41, 50], verdict: 'passed' })).status, 400, 'over the points');
+  assert.equal((await lead('PUT', `${url}/sheets`, { panelist: 'Someone Else', scores: [30, 50], verdict: 'passed' })).status, 400);
+  assert.equal((await mem('PUT', `${url}/sheets`, { panelist: 'Dr. Reyes', scores: [30, 50], verdict: 'passed' })).status, 403);
+  d = (await lead('PUT', `${url}/sheets`, { panelist: 'dr. reyes', scores: [30, 50], verdict: 'revisions', revisions: ['Add a booking cancel button.', 'Explain the sample size.'] })).body.defense;
+  assert.deepEqual([d.entered, d.complete, d.sheets[0].panelist, d.sheets[0].total], [1, false, 'Dr. Reyes', 80]);
+  assert.equal((await lead('PUT', `${url}/rubric`, { rubric: [{ title: 'All', points: 100 }] })).status, 409);
+  // Teammates see nothing until every panelist has a sheet.
+  let seen = (await mem('GET', url)).body.defense;
+  assert.deepEqual([seen.sheets, seen.summary, seen.entered], [[], null, 1]);
+  await lead('PUT', `${url}/sheets`, { panelist: 'Prof. Lim', scores: [36, 54], verdict: 'passed' });
+  seen = (await mem('GET', url)).body.defense;
+  assert.equal(seen.complete, true);
+  // A tie goes to the stricter decision.
+  assert.deepEqual([seen.summary.average, seen.summary.averagePoints, seen.summary.verdict, seen.summary.byPart, seen.summary.pending], [85, 85, 'revisions', [33, 52], 2]);
+  // Typing a sheet again replaces it.
+  d = (await lead('PUT', `${url}/sheets`, { panelist: 'Prof. Lim', scores: [36, 54], verdict: 'passed', revisions: ['Fix the typo on the login page.'] })).body.defense;
+  assert.equal(d.sheets.length, 2);
+
+  // Revisions become tasks once, in the phase the leader picks.
+  const phaseKey = p.phases.at(-1).key;
+  const added = await lead('POST', `${url}/revisions`, { phaseKey });
+  assert.equal(added.body.added, 3);
+  assert.equal((await lead('POST', `${url}/revisions`, { phaseKey })).status, 400, 'nothing new');
+  const tasks = (await lead('GET', `/projects/${p._id}`)).body.project.tasks.filter((t) => t.custom);
+  assert.deepEqual(tasks.map((t) => [t.title, t.phaseKey]).sort(), [['Add a booking cancel button.', phaseKey], ['Explain the sample size.', phaseKey], ['Fix the typo on the login page.', phaseKey]]);
+  assert.match(tasks[0].how, /^Revision from /);
+
+  // Reminder in the bell for the whole team, 7 days before.
+  const bell = (await mem('GET', '/notifications')).body.items.filter((n) => n.kind === 'defense');
+  assert.deepEqual(bell.map((n) => [n.text, n.by]), [[soon, '09:30 · Room 301']]);
+  // The report and the adviser see the result.
+  const report = (await lead('GET', `/projects/${p._id}/report`)).body;
+  assert.equal(report.defense.summary.verdictLabel, 'Passed with revisions');
+  assert.equal((await lead('GET', `/projects/${p._id}/report.pdf`)).status, 200);
+  const sheetId = d.sheets[0].id;
+  assert.equal((await lead('DELETE', `${url}/sheets/${sheetId}`)).status, 200);
+  assert.equal((await mem('GET', url)).body.defense.complete, false);
+
+  // In a class section the leader proposes and the instructor decides.
+  const [teacher, tInfo] = await signup('def.teacher@gmail.com', { name: 'Tomas Teacher' });
+  await User.updateOne({ _id: tInfo.body.user.id }, { role: 'instructor' });
+  const section = (await teacher('POST', '/sections', { name: 'BSIT 4B' })).body.section;
+  const q = (await newProject(lead, { title: 'Library kiosk' })).body.project;
+  await lead('POST', `/projects/${q._id}/section`, { code: section.code });
+  const qurl = `/projects/${q._id}/defense`;
+  const turl = `/sections/${section.id}/projects/${q._id}/defense`;
+  d = (await lead('PUT', `${qurl}/schedule`, { date: soon, room: 'AVR', panel: ['Dr. Cruz'] })).body.defense;
+  assert.deepEqual([d.date, d.proposal.room, d.inSection], ['', 'AVR', true]);
+  assert.equal((await lead('POST', `${qurl}/proposal/accept`)).status, 403);
+  const teams = (await teacher('GET', `/sections/${section.id}`)).body.teams;
+  assert.equal(teams[0].defense.proposal, true);
+  d = (await teacher('POST', `${turl}/proposal/accept`)).body.defense;
+  assert.deepEqual([d.date, d.room, d.setBy, d.proposal, d.role], [soon, 'AVR', 'instructor', null, 'instructor']);
+  d = (await teacher('PUT', `${turl}/schedule`, { date: soon, time: '13:00', room: 'AVR', panel: ['Dr. Cruz', 'Engr. Tan'] })).body.defense;
+  assert.equal(d.panel.length, 2);
+  assert.equal((await teacher('PUT', `${turl}/sheets`, { panelist: 'Dr. Cruz', scores: [1, 1, 1, 1, 1, 1], verdict: 'passed' })).status, 403, 'the leader types in the scores');
+  const [stranger] = await signup('def.out@gmail.com');
+  assert.equal((await stranger('GET', qurl)).status, 404);
 });

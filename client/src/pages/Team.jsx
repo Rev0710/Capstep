@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { EXPERTISE } from '../components/Expertise.jsx';
 import Avatar from '../components/Avatar.jsx';
+import Contributions from '../components/Contributions.jsx';
 import { api, niceDate } from '../api.js';
 import { Confirm, Guide, Problem, useAction } from '../components/ui.jsx';
 
@@ -92,6 +93,7 @@ export default function Team() {
     <main className="page">
       <div className="head"><div><p className="eyebrow">{project.people.length} of 10 people</p><h1>Team</h1></div></div>
       <Guide id="team" why="The report shows what each person finished, so everyone gets credit for their own work." steps={['The project owner creates a join code and sends it to the group chat.', 'Each teammate signs up in Capstep, then enters the code or opens the link.', 'Each person’s role comes from the expertise they chose in Account. The leader can change it here, then assign tasks with due dates on the Roadmap.', 'Everyone works in the same roadmap. Capstep records who finished each task and who wrote each log.']} />
+      {project.people.length > 1 && <Contributions base={`/projects/${project._id}`} meId={project.me.id} />}
       <div className="columns">
         <section className="panel">
           <h2>People ({project.people.length} of 10)</h2>

@@ -2,9 +2,22 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, due, niceDate } from '../api.js';
 import Comments from '../components/Comments.jsx';
+import Contributions from '../components/Contributions.jsx';
+import DefensePanel from '../components/DefensePanel.jsx';
 import { Bar, Check, Circle, Loading, Logo, Problem, Ring, useTitle } from '../components/ui.jsx';
 
 const NAME_KEY = 'capstep:adviser-name';
+
+function DefenseBrief({ d }) {
+  return (
+    <section className="panel">
+      <h2>Defense</h2>
+      <p><b>{niceDate(d.date)}</b>{d.time && ` · ${d.time}`}{d.room && ` · ${d.room}`}</p>
+      {d.panel.length > 0 && <p className="hint">Panel: {d.panel.join(', ')}</p>}
+      {d.summary ? <p>Panel average: <b>{d.summary.averagePoints}</b> ({d.summary.average}%). Decision of most panelists: <b>{d.summary.verdictLabel}</b>.</p> : <p className="hint">The scores show here after the team types in every panelist’s sheet.</p>}
+    </section>
+  );
+}
 
 // What the adviser sees through the secret link: read-only, plus comments on tasks.
 // Instructors see the same page inside the app (staff), commenting with their account name.
@@ -14,7 +27,7 @@ export default function Adviser({ staff }) {
   const [project, setProject] = useState(null);
   const [logs, setLogs] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('roadmap');
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get('tab') === 'defense' ? 'defense' : 'roadmap'));
   const [name, setName] = useState(() => (staff ? 'staff' : localStorage.getItem(NAME_KEY) || ''));
   const [draft, setDraft] = useState(staff ? '' : name);
   const [editing, setEditing] = useState(!staff && !name);
@@ -56,6 +69,8 @@ export default function Adviser({ staff }) {
         <div className="adviser-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'roadmap'} className={tab === 'roadmap' ? 'on' : ''} onClick={() => setTab('roadmap')}>Roadmap and proof</button>
           <button role="tab" aria-selected={tab === 'logs'} className={tab === 'logs' ? 'on' : ''} onClick={() => setTab('logs')}>Daily log</button>
+          {(staff || project.defense?.date) && <button role="tab" aria-selected={tab === 'defense'} className={tab === 'defense' ? 'on' : ''} onClick={() => setTab('defense')}>Defense</button>}
+          {project.people.length > 1 && <button role="tab" aria-selected={tab === 'contrib'} className={tab === 'contrib' ? 'on' : ''} onClick={() => setTab('contrib')}>Who did what</button>}
         </div>
 
         {tab === 'roadmap' && <>
@@ -101,6 +116,8 @@ export default function Adviser({ staff }) {
           ))}
         </>}
 
+        {tab === 'contrib' && <Contributions base={base} />}
+        {tab === 'defense' && (staff ? <DefensePanel base={`${base}/defense`} /> : <DefenseBrief d={project.defense} />)}
         {tab === 'logs' && <section className="panel">
           <h2>Daily log</h2>
           {!logs && <Loading />}

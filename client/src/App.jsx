@@ -16,6 +16,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Roadmap = lazy(() => import('./pages/Roadmap.jsx'));
 const Calendar = lazy(() => import('./pages/Calendar.jsx'));
 const Timeline = lazy(() => import('./pages/Timeline.jsx'));
+const Defense = lazy(() => import('./pages/Defense.jsx'));
 const Chat = lazy(() => import('./pages/Chat.jsx'));
 const Daily = lazy(() => import('./pages/Daily.jsx'));
 const Tools = lazy(() => import('./pages/Tools.jsx'));
@@ -76,6 +77,7 @@ export default function App() {
               <Route path="calendar" element={<Calendar />} />
               <Route path="daily" element={<Daily />} />
               <Route path="tools" element={<Tools />} />
+              <Route path="defense" element={<Defense />} />
               <Route path="report" element={<Report />} />
               <Route path="team" element={<Team />} />
               <Route path="details" element={<Details />} />

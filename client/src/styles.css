@@ -20,7 +20,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .btn:active{transform:translateY(1px)}
 .btn.line{background:transparent;border-color:currentColor;color:inherit}.btn.small{min-height:44px;padding:8px 18px}.btn.wide{width:100%}
 .btn:disabled,.link:disabled{opacity:.5;cursor:not-allowed}
-@media(hover:hover){.btn:hover:not(:disabled){background:var(--night);border-color:var(--navy);color:var(--on-night)}.hero .btn:hover,.top .btn:hover,.summary .btn:hover,footer .btn:hover{background:var(--light)!important;border-color:var(--light)!important;color:var(--navy)!important}}
+@media(hover:hover){.btn:hover:not(:disabled){background:var(--night);border-color:var(--navy);color:var(--on-night)}.hero .btn:hover,.top .btn:hover,.summary .btn:hover,footer .btn:hover{background:var(--on-night)!important;border-color:var(--on-night)!important;color:var(--night)!important}}
 .link{background:none;border:0;padding:10px 0;min-height:44px;text-decoration:underline;text-underline-offset:3px;font-weight:600;cursor:pointer}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.row.tight{gap:0 18px}.actions{margin-top:12px}
 .logo{display:inline-flex;align-items:center;gap:10px;font-weight:760;font-stretch:112%;font-size:1.3rem;letter-spacing:-.02em}
@@ -50,7 +50,7 @@ form{display:flex;flex-direction:column;gap:20px}
 .landing section{padding:72px var(--pad)}
 .hero{background:var(--night);color:var(--on-night);display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:56px;align-items:center;padding-top:56px!important}
 .hero>div:first-child{display:grid;gap:26px;justify-items:start}.hero h1{font-size:clamp(2.6rem,1.4rem + 4.6vw,5rem);line-height:1.02;letter-spacing:-.03em;font-weight:800}.hero p{font-size:clamp(1.1rem,1rem + .5vw,1.35rem);max-width:34em}
-.sample{background:var(--light);color:var(--navy);border-radius:18px;padding:26px;--ring-rest:rgb(14 31 51/.14)}.sample p{font-size:1.02rem}.sample .sample-tag{font-size:.95rem;color:var(--soft)}
+.sample{background:var(--light);color:var(--navy);border-radius:18px;padding:26px;--ring-rest:rgb(var(--ink)/.14)}.sample p{font-size:1.02rem}.sample .sample-tag{font-size:.95rem;color:var(--soft)}
 .sample-top{display:flex;gap:20px;align-items:center;margin:14px 0 18px}.sample-top b{font-size:1.25rem}
 .sample li{display:flex;gap:12px;align-items:center;padding:12px;border-radius:10px}.sample li span{flex:1}.sample li svg{flex:none}.sample .now{background:var(--sky)}
 .band{background:var(--pale);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px 56px;align-items:center;padding-block:52px!important}
@@ -636,7 +636,7 @@ thead th{font-size:.74rem;font-weight:650;letter-spacing:.06em;text-transform:up
 .top nav a.active{color:var(--navy)}
 .top nav a.active::after{bottom:-11px;height:2px;border-radius:2px}
 .landing .top{background:var(--night);color:var(--on-night);border-bottom:0;-webkit-backdrop-filter:none;backdrop-filter:none}
-.landing .top>a .logo svg path:last-child{fill:var(--light)}
+.landing .top>a .logo svg path:last-child{fill:var(--on-night)}
 .landing .top nav a:not(.btn){color:rgb(247 249 252/.85)}
 @media(hover:hover){.landing .top nav a:not(.btn):hover{color:#fff}}
 
@@ -926,3 +926,25 @@ thead th{font-size:.7rem;color:var(--muted)}
 @media(max-width:420px){.theme-switch{display:grid;grid-auto-flow:row;width:100%}}
 .appearance{display:grid;gap:10px}.appearance fieldset{display:grid;gap:10px;justify-items:start}
 [data-theme=dark] .avatar:not(.has-img){background:var(--tint-2);color:#dbe7ff}
+/* Dark mode: the landing and login pieces that were drawn with the light page color */
+[data-theme=dark] .how li::before{border-color:var(--tint-2);color:#fff}
+[data-theme=dark] .how li:not(:last-child)::after{background:var(--tint-2)}
+[data-theme=dark] .sample,[data-theme=dark] .preview-card,[data-theme=dark] .paper{background:var(--card);border:1px solid var(--line)}
+[data-theme=dark] .preview-card{--ring-rest:rgb(var(--ink)/.14)}
+[data-theme=dark] .disc{background:var(--card)}
+[data-theme=dark] .entry aside{border-bottom:0;border-right:1px solid var(--line)}
+
+/* Small segmented switch (Timeline scale, contribution range) */
+.seg{display:inline-grid;grid-auto-flow:column;gap:2px;padding:3px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2)}
+.seg label{position:relative;display:inline-flex;align-items:center;min-height:28px;padding:2px 12px;border-radius:6px;font-size:.82rem;font-weight:600;color:var(--soft);cursor:pointer}
+.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.seg label:has(input:checked){background:var(--card);color:var(--navy);box-shadow:var(--shadow),0 0 0 1px var(--line)}
+.seg label:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:1px}
+
+/* Phone menu: the drawer is dark, so hovering a project link keeps light text */
+.top nav .drawer-project .side-nav a:hover{background:rgb(255 255 255/.08);color:var(--on-night);opacity:1}
+.top nav .drawer-project .side-nav a.active:hover{background:var(--sky);color:#fff}
+.top nav .drawer-project .side-nav a:focus-visible{color:var(--on-night)}
+@media(max-width:720px) and (hover:hover){.top nav a:not(.btn):hover,.top nav button:hover{color:var(--on-night);background:rgb(255 255 255/.06)}}
+.defense-card{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+@media(max-width:720px){.top nav>a.account-link{justify-content:flex-start;gap:12px}}

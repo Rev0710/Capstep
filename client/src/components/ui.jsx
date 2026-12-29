@@ -6,7 +6,7 @@ export function Logo({ size = 32, word = true, onLight = false }) {
     <span className="logo">
       <svg width={size} height={size} viewBox="16 20 224 212" aria-hidden="true">
         <path d="M128 28L232 80L128 132L24 80Z" fill="var(--sky)" />
-        <path d="M84 124L128 146L172 124V152H196V188H220V224H36V188H60V152H84Z" fill={onLight ? 'var(--navy)' : 'var(--light)'} />
+        <path d="M84 124L128 146L172 124V152H196V188H220V224H36V188H60V152H84Z" fill={onLight ? 'var(--navy)' : 'var(--on-night)'} />
       </svg>
       {word && <span>Capstep</span>}
     </span>

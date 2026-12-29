@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { api, due, niceDate, today } from '../api.js';
 import AskGuide from '../components/AskGuide.jsx';
+import Contributions from '../components/Contributions.jsx';
 import { Bar, Check, Guide, Problem, Ring } from '../components/ui.jsx';
 
 const DAY = 86_400_000;
@@ -60,6 +61,9 @@ export default function Dashboard() {
       </ul>
 
       <Guide id="dashboard" why="You always know where you stand, and you can show honest progress to your adviser." steps={['The circle shows how much of the whole project is finished.', 'Open your next step and work on it.', 'Before you close your laptop, write what you did in the daily log.']} />
+
+      {project.defense?.date && <section className="panel defense-card"><div><p className="eyebrow">Defense</p><p><b>{niceDate(project.defense.date)}</b>{project.defense.time && ` · ${project.defense.time}`}{project.defense.room && ` · ${project.defense.room}`}</p>{project.defense.summary && <p className="hint">Panel average {project.defense.summary.averagePoints} · {project.defense.summary.verdictLabel}</p>}</div><Link className="btn line" to="defense">Open defense</Link></section>}
+      {project.people.length > 1 && <Contributions base={`/projects/${project._id}`} meId={project.me.id} compact teamLink="team" />}
 
       <div className="dash-grid">
         <section className="panel">

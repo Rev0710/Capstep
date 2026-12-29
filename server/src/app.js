@@ -17,6 +17,7 @@ import adviser from './routes/adviser.js';
 import sections from './routes/sections.js';
 import chat from './routes/chat.js';
 import notifications from './routes/notifications.js';
+import pushRoutes from './routes/push.js';
 import users from './routes/users.js';
 
 export function createApp() {
@@ -49,6 +50,7 @@ export function createApp() {
   app.use('/api/projects', requireUser, requireVerified, projects);
   app.use('/api/users', requireUser, users);
   app.use('/api/notifications', requireUser, requireVerified, notifications);
+  app.use('/api/push', requireUser, requireVerified, pushRoutes);
   app.use('/api/reports', requireUser, reports);
   app.use('/api/adviser/:token', adviser); // no login: the secret link is the key
   app.use('/api/sections', requireUser, sections);

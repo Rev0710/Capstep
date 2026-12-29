@@ -10,7 +10,12 @@ import { Confirm, Logo, useAction } from './ui.jsx';
 export default function Shell() {
   const { user, install } = useSession();
   const [asking, setAsking] = useState(false);
-  const { run, busy, error, setError } = useAction(async () => { await api.post('/auth/logout'); location.assign('/'); });
+  const { run, busy, error, setError } = useAction(async () => {
+    // This device stops getting the alerts of the person who logs out.
+    await import('../push.js').then((m) => m.turnOff()).catch(() => {});
+    await api.post('/auth/logout');
+    location.assign('/');
+  });
   // A dot on Help when an admin answered one of your technical reports.
   const { pathname } = useLocation();
   const [unread, setUnread] = useState(0);

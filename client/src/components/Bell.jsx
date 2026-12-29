@@ -2,6 +2,35 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import './Bell.css';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
+import { pushState, turnOn } from '../push.js';
+
+const HINT_KEY = 'capstep-push-hint';
+// A small offer at the bottom of the bell to get alerts on this device. It shows only when push can be turned on here.
+function PushHint() {
+  const [show, setShow] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    let live = true;
+    try { if (localStorage.getItem(HINT_KEY)) return undefined; } catch { /* private mode */ }
+    pushState().then((s) => live && setShow(s.state === 'off')).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const hide = () => { try { localStorage.setItem(HINT_KEY, 'no'); } catch { /* private mode */ } setShow(false); };
+  if (!show && !msg) return null;
+  if (msg) return <p className="bell-push hint" role="status">{msg}</p>;
+  const on = async () => {
+    const s = await turnOn().catch(() => 'error');
+    setShow(false);
+    setMsg(s === 'on' ? 'Alerts are on for this device.' : s === 'blocked' ? 'Notifications are blocked in this browser. You can allow them in the site settings.' : 'We could not turn on alerts. Try again in Account.');
+    if (s === 'on') hide();
+  };
+  return (
+    <div className="bell-push">
+      <p><b>Get alerts on this device</b><span className="hint">Even when Capstep is closed.</span></p>
+      <div className="row"><button className="btn" onClick={on}>Turn on</button><button className="link" onClick={hide}>Not now</button></div>
+    </div>
+  );
+}
 
 const CHECK_EVERY = 30_000;
 const dayName = (d) => {
@@ -107,6 +136,7 @@ export default function Bell() {
               );
             })}
           </ul>
+          <PushHint />
         </section>
       )}
     </div>

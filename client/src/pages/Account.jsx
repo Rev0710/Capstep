@@ -6,6 +6,7 @@ import { ask, Field, Problem, useAction, useTitle } from '../components/ui.jsx';
 import { PasswordField, PasswordRules } from './Entry.jsx';
 import ExpertisePicker from '../components/Expertise.jsx';
 import { getTheme, setTheme } from '../theme.js';
+import { pushState, turnOn, turnOff } from '../push.js';
 
 export default function Account() {
   useTitle('Account');
@@ -28,6 +29,7 @@ export default function Account() {
       <ProfilePicture user={user} setUser={setUser} />
       <form onSubmit={submit(a)}><Field label="Full name" value={name} onChange={(e) => setName(e.target.value)} error={a.error?.message} /><div className="row"><button className="btn" disabled={!!a.busy}>Save name</button><span role="status">{saved === 'name' && 'Saved.'}</span></div></form>
       <Appearance />
+      <PushSwitch />
       <form id="expertise" onSubmit={submit(x)}>
         <h2>Your expertise</h2>
         {!user.expertise && <p className="tip">You have not chosen one yet. Pick what you are best at, so your team leader knows your role.</p>}
@@ -66,6 +68,42 @@ function Appearance() {
           ))}
         </div>
       </fieldset>
+    </section>
+  );
+}
+
+const PUSH_HELP = {
+  install: 'On iPhone and iPad, first add Capstep to your Home Screen: tap Share, then Add to Home Screen. Open Capstep from there and turn this on.',
+  unsupported: 'This browser cannot show push notifications. Try Chrome, Edge or Firefox, or install Capstep as an app.',
+  unavailable: 'Push notifications are not set up on the server yet.',
+  blocked: 'Notifications are blocked for Capstep in this browser. Allow them in the site settings (the icon left of the address), then come back.',
+};
+
+// Push notifications for this device only. Other devices have their own switch.
+function PushSwitch() {
+  const [state, setState] = useState('');
+  const [note, setNote] = useState('');
+  useEffect(() => { pushState().then((s) => setState(s.state)).catch(() => setState('unsupported')); }, []);
+  const { run, busy, error } = useAction(async (what) => {
+    setNote('');
+    if (what === 'on') { const s = await turnOn(); setState(s); if (s === 'on') setNote('Turned on for this device.'); }
+    if (what === 'off') { setState(await turnOff()); setNote('Turned off for this device.'); }
+    if (what === 'test') { await api.post('/push/test'); setNote('Sent. It should appear in a few seconds.'); }
+  });
+  if (!state) return null;
+  const on = state === 'on';
+  return (
+    <section className="appearance push-switch" aria-labelledby="push-title">
+      <h2 id="push-title">Notifications on this device</h2>
+      <p className="hint">Get alerts on this phone or computer for tasks given to you, comments on your tasks, new chat messages, due and late tasks, and your defense. Capstep stays quiet from 10 PM to 7 AM.</p>
+      {PUSH_HELP[state] ? <p className="push-help">{PUSH_HELP[state]}</p> : (
+        <div className="row">
+          <label className="toggle"><input type="checkbox" role="switch" checked={on} disabled={!!busy} onChange={() => run(on ? 'off' : 'on')} /><span aria-hidden="true" />{on ? 'On' : 'Off'}</label>
+          {on && <button className="link" disabled={!!busy} onClick={() => run('test')}>Send a test</button>}
+        </div>
+      )}
+      <Problem>{error?.message}</Problem>
+      <p role="status" className="hint">{note}</p>
     </section>
   );
 }

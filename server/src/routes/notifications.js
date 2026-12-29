@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import { Project, Notice, ChatSeen, Message } from '../models/index.js';
+import { Project, Notice, ChatSeen, Message, PushSub } from '../models/index.js';
 import { checkId } from '../lib/http.js';
 import { namesOf } from '../lib/report.js';
+import { push, pushLater, quietNow } from '../lib/push.js';
 
 // The bell in the top bar. The app checks it every 30 seconds while the tab is open.
 const router = Router();
@@ -14,6 +15,7 @@ export async function noticeAssigned(project, task, actor) {
   await Notice.deleteMany({ project: project._id, task: task._id, kind: { $in: ['assigned', 'due', 'late'] }, read: false });
   if (!task.assignee || String(task.assignee) === String(actor._id)) return;
   await Notice.create({ user: task.assignee, project: project._id, task: task._id, kind: 'assigned', by: actor.name, text: task.dueDate });
+  pushLater([task.assignee], { title: `New task in ${project.title}`, body: `${actor.name} gave you "${task.title}"${task.dueDate ? `, due ${shortDay(task.dueDate)}` : ''}.`, url: `/app/p/${project._id}/roadmap?task=${task._id}`, tag: `task-${task._id}` });
 }
 
 // Called after a comment. Comments on the same task are grouped into one item until it is read.
@@ -24,10 +26,14 @@ export async function noticeComment(project, task, authorId, byName, text) {
     { $set: { by: byName, text: text.slice(0, 140), createdAt: new Date() }, $inc: { count: 1 } },
     { upsert: true },
   );
+  pushLater([task.assignee], { title: `${byName} commented on your task`, body: `${task.title}: ${text}`, url: `/app/p/${project._id}/roadmap?task=${task._id}`, tag: `comment-${task._id}` });
 }
 
-// Due soon and late reminders, made when the bell is checked. Each one appears once per due date.
-async function remind(user, projects) {
+const shortDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+
+// Due soon, late and defense reminders, made when the bell is checked or by the hourly check.
+// Each one appears once per due date. Returns the reminders that are new.
+export async function remind(user, projects) {
   const today = dayIn(0);
   const soon = dayIn(SOON_DAYS);
   const ops = [];
@@ -49,12 +55,49 @@ async function remind(user, projects) {
     const key = `defense${when}:${p._id}:${date}`;
     ops.push({ updateOne: { filter: { user: user._id, key }, update: { $setOnInsert: { project: p._id, kind: 'defense', text: date, by: [p.defense.time, p.defense.room].filter(Boolean).join(' · ') } }, upsert: true } });
   }
-  if (ops.length) await Notice.bulkWrite(ops, { ordered: false }).catch((err) => { if (err.code !== 11000 && !err.writeErrors) throw err; });
+  if (!ops.length) return [];
+  const result = await Notice.bulkWrite(ops, { ordered: false }).catch((err) => { if (err.code !== 11000 && !err.writeErrors) throw err; return err.result; });
+  const made = result?.upsertedIds || result?.insertedIds || {};
+  return Object.keys(made).map((i) => ({ ...ops[i].updateOne.update.$setOnInsert, key: ops[i].updateOne.filter.key }));
+}
+
+// What a reminder says in a push notification.
+function reminderPush(n, projects) {
+  const p = projects.find((x) => String(x._id) === String(n.project));
+  const t = p?.tasks.find((x) => String(x._id) === String(n.task));
+  if (n.kind === 'defense') {
+    const when = n.key.startsWith('defense1') ? 'tomorrow' : `on ${shortDay(n.text)}`;
+    return { title: `Defense ${when}`, body: `${p.title}${n.by ? `, ${n.by}` : ''}. Check your slides and the score sheet.`, url: `/app/p/${p._id}/defense`, tag: `defense-${p._id}` };
+  }
+  return {
+    title: n.kind === 'late' ? 'A task is late' : 'A task is due soon',
+    body: `${t?.title || 'Your task'} in ${p.title} ${n.kind === 'late' ? 'was' : 'is'} due ${shortDay(n.text)}.`,
+    url: `/app/p/${p._id}/roadmap?task=${n.task}`, tag: `task-${n.task}`,
+  };
+}
+
+const PROJECT_FIELDS = 'title tasks._id tasks.title tasks.assignee tasks.status tasks.dueDate defense.date defense.time defense.room';
+// Every hour: make new reminders for people with push turned on, and send them. Nothing at quiet hours,
+// so the morning check sends what waited.
+export async function sendReminders() {
+  if (quietNow()) return 0;
+  let count = 0;
+  for (const id of await PushSub.distinct('user')) {
+    const user = { _id: id };
+    const projects = await Project.find({ $or: [{ owner: id }, { 'members.user': id }] }).select(PROJECT_FIELDS).lean();
+    for (const n of await remind(user, projects)) count += await push([id], reminderPush(n, projects));
+  }
+  return count;
+}
+export function startReminders() {
+  const run = () => sendReminders().catch((err) => console.error('Reminders failed:', err?.message));
+  setTimeout(run, 60_000).unref();
+  setInterval(run, 3_600_000).unref();
 }
 
 router.get('/', async (req, res) => {
   const me = req.user;
-  const projects = await Project.find({ $or: [{ owner: me._id }, { 'members.user': me._id }] }).select('title tasks._id tasks.title tasks.assignee tasks.status tasks.dueDate defense.date defense.time defense.room').lean();
+  const projects = await Project.find({ $or: [{ owner: me._id }, { 'members.user': me._id }] }).select(PROJECT_FIELDS).lean();
   await remind(me, projects);
   const byId = new Map(projects.map((p) => [String(p._id), p]));
 

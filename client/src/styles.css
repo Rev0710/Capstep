@@ -948,3 +948,15 @@ thead th{font-size:.7rem;color:var(--muted)}
 @media(max-width:720px) and (hover:hover){.top nav a:not(.btn):hover,.top nav button:hover{color:var(--on-night);background:rgb(255 255 255/.06)}}
 .defense-card{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
 @media(max-width:720px){.top nav>a.account-link{justify-content:flex-start;gap:12px}}
+
+/* On/off switch (Account: notifications on this device) */
+.toggle{display:inline-flex;align-items:center;gap:10px;font-weight:650;cursor:pointer}
+.toggle input{position:absolute;opacity:0;width:1px;height:1px}
+.toggle span{position:relative;width:44px;height:26px;border-radius:999px;background:var(--edge);transition:background .2s var(--ease)}
+.toggle span::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.25);transition:transform .2s var(--ease)}
+.toggle input:checked+span{background:var(--brand)}
+.toggle input:checked+span::after{transform:translateX(18px)}
+.toggle input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.toggle input:disabled+span{opacity:.6}
+.push-switch .row{align-items:center;gap:16px}
+.push-help{padding:10px 12px;border-radius:var(--r-md);background:var(--bg-info);font-size:.88rem;max-width:62ch}

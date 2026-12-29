@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import mongoose from 'mongoose';
 process.env.JWT_SECRET = 'test-secret-test-secret-test-secret-1234';
+process.env.PUSH_TEST = '1'; // push goes to a fake push service below
 const { config } = await import('../src/config.js');
 const { createApp } = await import('../src/app.js');
 const { seedTemplates, removeLearnPhase, replaceAstro } = await import('../src/data/seed.js');
@@ -11,6 +12,10 @@ const { User, Project, Template, Comment } = await import('../src/models/index.j
 const { getProgress } = await import('../src/lib/progress.js');
 const { readReview } = await import('../src/lib/ai.js');
 const totp = await import('../src/lib/totp.js');
+const pushLib = await import('../src/lib/push.js');
+const NOON = new Date('2026-06-15T04:00:00Z'); // 12:00 in Manila
+pushLib.setClock(() => NOON);
+pushLib.setSender(async (sub) => { if (sub.endpoint.includes('/gone')) throw Object.assign(new Error('gone'), { statusCode: 410 }); });
 
 let server, base;
 before(async () => {
@@ -1212,4 +1217,67 @@ test('defense: schedule, proposals in a section, score sheets, hidden scores, re
   assert.equal((await teacher('PUT', `${turl}/sheets`, { panelist: 'Dr. Cruz', scores: [1, 1, 1, 1, 1, 1], verdict: 'passed' })).status, 403, 'the leader types in the scores');
   const [stranger] = await signup('def.out@gmail.com');
   assert.equal((await stranger('GET', qurl)).status, 404);
+});
+
+test('push: devices turn on and off, tasks, chat and reminders are sent, quiet hours wait, dropped devices are removed', async () => {
+  const { PushSub } = await import('../src/models/index.js');
+  const { sendReminders } = await import('../src/routes/notifications.js');
+  const [lead, leadInfo] = await signup('push.lead@gmail.com', { name: 'Paz Lead' });
+  const [mem, memInfo] = await signup('push.mem@gmail.com', { name: 'Pio Mem' });
+  const p = (await newProject(lead, { title: 'Water refill tracker' })).body.project;
+  const joinCode = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${joinCode}`);
+  const memId = memInfo.body.user.id;
+  const device = (name) => ({ endpoint: `https://push.example.com/${name}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }, device: 'Chrome on Android' });
+  const sentTo = (id) => pushLib.sent.filter((s) => s.user === String(id));
+  const clear = () => { pushLib.sent.length = 0; };
+
+  assert.deepEqual((await mem('GET', '/push')).body, { ready: true, key: '', devices: 0 });
+  assert.equal((await mem('POST', '/push/subscribe', { ...device('x'), endpoint: 'http://push.example.com/x' })).status, 400);
+  assert.equal((await mem('POST', '/push/subscribe', device('pio'))).status, 201);
+  assert.equal((await mem('GET', '/push')).body.devices, 1);
+  assert.equal((await client()('POST', '/push/subscribe', device('pio'))).status, 401);
+
+  // A task given to me.
+  clear();
+  const task = p.tasks[0];
+  const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  await lead('PATCH', `/projects/${p._id}/tasks/${task._id}/assign`, { assignee: memId, dueDate: tomorrow });
+  await new Promise((ok) => setTimeout(ok, 100));
+  assert.deepEqual(sentTo(memId).map((s) => [s.title, s.url]), [['New task in Water refill tracker', `/app/p/${p._id}/roadmap?task=${task._id}`]]);
+  assert.match(sentTo(memId)[0].body, /^Paz Lead gave you ".+", due /);
+
+  // Chat goes to everyone else, with one tag per project so a newer message replaces the older one.
+  clear();
+  await lead('POST', `/projects/${p._id}/chat`, { text: 'Meeting at 3 PM in the library.' });
+  await new Promise((ok) => setTimeout(ok, 100));
+  assert.deepEqual(sentTo(memId).map((s) => [s.title, s.body, s.tag]), [['Paz Lead in Water refill tracker', 'Meeting at 3 PM in the library.', `chat-${p._id}`]]);
+  assert.equal(sentTo(leadInfo.body.user.id).length, 0);
+
+  // Quiet hours: nothing is sent, and reminders wait for the morning.
+  pushLib.setClock(() => new Date('2026-06-15T15:30:00Z')); // 11:30 PM in Manila
+  clear();
+  await lead('POST', `/projects/${p._id}/chat`, { text: 'Good night!' });
+  assert.equal((await mem('POST', '/push/test')).status, 409);
+  assert.equal(await sendReminders(), 0);
+  await new Promise((ok) => setTimeout(ok, 100));
+  assert.equal(pushLib.sent.length, 0);
+  pushLib.setClock(() => NOON);
+
+  // The hourly check: the task due tomorrow and the defense in 3 days. Each is sent once.
+  const soon = new Date(Date.now() + 3 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  await lead('PUT', `/projects/${p._id}/defense/schedule`, { date: soon, time: '10:00', room: 'Room 2', panel: ['Dr. Uy'] });
+  clear();
+  assert.equal(await sendReminders(), 2);
+  assert.deepEqual(sentTo(memId).map((s) => s.title).sort(), ['A task is due soon', `Defense on ${new Date(`${soon}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}`]);
+  assert.equal(await sendReminders(), 0, 'not twice');
+  assert.equal((await mem('POST', '/push/test')).status, 200);
+
+  // A device the browser dropped is removed. Turning off stops push.
+  await mem('POST', '/push/subscribe', device('gone'));
+  await mem('POST', '/push/test');
+  assert.equal(await PushSub.countDocuments({ endpoint: /\/gone$/ }), 0);
+  await mem('POST', '/push/unsubscribe', { endpoint: device('pio').endpoint });
+  assert.equal((await mem('GET', '/push')).body.devices, 0);
+  assert.equal((await mem('POST', '/push/test')).status, 400);
 });

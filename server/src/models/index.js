@@ -265,6 +265,16 @@ const noticeSchema = new Schema({
 noticeSchema.index({ user: 1, createdAt: -1 });
 noticeSchema.index({ user: 1, key: 1 }, { unique: true, partialFilterExpression: { key: { $type: 'string' } } });
 export const Notice = model('Notice', noticeSchema);
+
+// A browser or phone that turned on push notifications. One person can have several devices.
+const pushSubSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, required: true, index: true },
+  endpoint: { type: String, required: true, unique: true },
+  keys: { p256dh: { type: String, required: true }, auth: { type: String, required: true } },
+  device: { type: String, default: '' }, // a short name, such as "Chrome on Android"
+  createdAt: { type: Date, default: Date.now },
+});
+export const PushSub = model('PushSub', pushSubSchema);
 export const Comment = model('Comment', commentSchema);
 export const Template = model('Template', templateSchema);
 export const Project = model('Project', projectSchema);

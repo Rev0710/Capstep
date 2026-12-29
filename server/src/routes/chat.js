@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Project, Message, ChatSeen, Image } from '../models/index.js';
 import { HttpError, parse, checkId } from '../lib/http.js';
 import { namesOf } from '../lib/report.js';
+import { pushLater } from '../lib/push.js';
 
 // Team chat. Only the leader and members of the project can read or write. The app checks for news every few seconds.
 const router = Router({ mergeParams: true });
@@ -109,6 +110,10 @@ async function prune(projectId) {
 async function created(res, project, req, message) {
   await mark(project, req.user, 'last', message._id);
   await prune(project._id);
+  // Everyone else in the team. One notification per project chat: a newer message replaces the older one.
+  const others = [project.owner, ...project.members.map((m) => m.user)].filter((id) => String(id) !== String(req.user._id));
+  const what = message.text ? message.text : message.image ? 'Sent a picture.' : 'Shared a task.';
+  pushLater(others, { title: `${req.user.name} in ${project.title}`, body: what, url: `/app/p/${project._id}/chat`, tag: `chat-${project._id}` });
   res.status(201).json({ message: (await show([message.toObject()], project, req.user))[0] });
 }
 const messageText = z.string('Type a message.').trim().max(2000, 'Use at most 2000 characters.');

@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { api } from '../api.js';
 import { useSession } from '../session.jsx';
 import { Bar, Check, Circle, Field, Loading, Logo, Problem, Ring, useAction, useTitle } from '../components/ui.jsx';
 import ExpertisePicker from '../components/Expertise.jsx';
-import TwoFactor from '../components/TwoFactor.jsx';
+const TwoFactor = lazy(() => import('../components/TwoFactor.jsx'));
 
 export const passwordRules = [
   ['8 to 64 characters', (p) => p.length >= 8 && p.length <= 64],
@@ -124,7 +124,7 @@ export function Login() {
   if (user) return <Navigate to={from} replace />;
   if (step) return (
     <Frame title={step.twoFactor === 'setup' ? 'Set up two-step login' : 'Two-step login'} side="Admin accounts can see every student, so they need a code from your phone too.">
-      <TwoFactor step={step} onDone={setUser} onCancel={() => setStep(null)} />
+      <Suspense fallback={<Loading />}><TwoFactor step={step} onDone={setUser} onCancel={() => setStep(null)} /></Suspense>
     </Frame>
   );
   return (

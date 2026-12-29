@@ -11,7 +11,7 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png'],
-      workbox: { navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'] },
+      workbox: { navigateFallbackDenylist: [/^\/api\//, /^\/\.well-known\//, /^\/(robots|llms)\.txt$/, /^\/sitemap\.xml$/], globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'] },
       manifest: {
         name: 'Capstep', short_name: 'Capstep', description: 'Your thesis project, one step at a time.',
         start_url: '/app', scope: '/', display: 'standalone', background_color: '#0e1f33', theme_color: '#0e1f33',

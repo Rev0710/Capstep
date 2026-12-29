@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import './Chat.css';
 import { Link, useOutletContext } from 'react-router-dom';
 import { api, shrinkImage } from '../api.js';
 import Avatar from '../components/Avatar.jsx';

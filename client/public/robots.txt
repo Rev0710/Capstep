@@ -1,0 +1,13 @@
+# Capstep: the public pages can be indexed. Private pages need a login and are not useful to crawl.
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /account
+Disallow: /admin
+Disallow: /sections
+Disallow: /join
+Disallow: /adviser/
+Disallow: /verify
+Disallow: /api/
+
+Sitemap: https://capstep.vercel.app/sitemap.xml

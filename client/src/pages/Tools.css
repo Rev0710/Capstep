@@ -1,0 +1,21 @@
+/* ---------- Tools page: logo cards grouped by step ---------- */
+.toolkit{display:grid;gap:28px;margin-top:8px}
+.toolkit-step{display:grid;gap:14px}
+.toolkit-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.toolkit-head h2{margin:0;font-size:1.2rem}
+.toolkit-head .step{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#e8f2ff;color:var(--brand);font-size:.85rem;font-weight:800}
+.toolkit-step.first .toolkit-head .step{background:var(--brand);color:#fff}
+.toolkit-count{font-size:.78rem;font-weight:650;color:var(--soft);padding:2px 8px;border-radius:6px;background:var(--surface-2)}
+.toolkit-head .hint{flex-basis:100%;margin:0 0 0 42px}
+.toolkit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin:0;padding:0;list-style:none}
+.tool-card{display:grid;grid-template-columns:56px minmax(0,1fr);gap:16px;align-items:start;padding:18px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--card);box-shadow:0 1px 2px rgb(14 31 51/.04);transition:border-color .15s,box-shadow .15s,transform .15s}
+@media(hover:hover){.tool-card:hover{border-color:rgb(14 31 51/.18);box-shadow:0 8px 24px -12px rgb(14 31 51/.25);transform:translateY(-1px)}}
+.toolkit-step.first .tool-card{border-color:rgb(10 132 255/.35);background:linear-gradient(180deg,#f5f9ff,var(--card))}
+.toolkit-step.alt .tool-card{border-style:dashed}
+.tool-card h3{margin:2px 0 4px;font-size:1.02rem}
+.tool-card p{margin:0 0 10px;color:var(--soft);font-size:.9rem;line-height:1.45}
+.tool-card a{font-weight:650;font-size:.9rem;color:var(--brand)}
+.tool-icon{display:grid;place-items:center;width:56px;height:56px;border-radius:14px;background:var(--brand-tint);box-shadow:inset 0 0 0 1px rgb(14 31 51/.06)}
+.tool-icon.on-dark{background:#0e1f33}
+.tool-icon b{font-size:1.15rem;font-weight:800;letter-spacing:-.02em}
+@media(max-width:520px){.tool-card{grid-template-columns:48px minmax(0,1fr);gap:12px;padding:14px}.tool-icon{width:48px;height:48px;border-radius:12px}.tool-icon svg{width:26px;height:26px}.toolkit-head .hint{margin-left:0}}

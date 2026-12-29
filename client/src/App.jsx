@@ -2,11 +2,13 @@ import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './session.jsx';
 import { AskHost, Loading, Problem } from './components/ui.jsx';
-import Shell from './components/Shell.jsx';
 import UpdateBar from './components/UpdateBar.jsx';
 import Landing from './pages/Landing.jsx';
-import { Login, Signup, Privacy } from './pages/Entry.jsx';
 
+const Shell = lazy(() => import('./components/Shell.jsx'));
+const Login = lazy(() => import('./pages/Entry.jsx').then((m) => ({ default: m.Login })));
+const Signup = lazy(() => import('./pages/Entry.jsx').then((m) => ({ default: m.Signup })));
+const Privacy = lazy(() => import('./pages/Entry.jsx').then((m) => ({ default: m.Privacy })));
 const Projects = lazy(() => import('./pages/Projects.jsx'));
 const NewProject = lazy(() => import('./pages/NewProject.jsx'));
 const Project = lazy(() => import('./pages/Project.jsx'));

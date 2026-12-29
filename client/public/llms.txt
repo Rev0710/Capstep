@@ -1,0 +1,26 @@
+# Capstep
+
+> Capstep guides IT students from thesis or capstone idea to defense. A team chooses its project type, follows a step-by-step roadmap, learns the right tools, tracks daily work and exports a report for the panel.
+
+Capstep is a free web app for IT capstone and thesis teams. It is installable on phones and laptops.
+
+## What it does
+
+- Roadmaps for websites, web applications, mobile apps, desktop apps, prototypes and other IT projects, split into Plan, Design, Build, Secure, Test and Launch phases.
+- Progress is plain math: each phase has a weight and each finished task earns an equal share of it.
+- Team projects: the leader assigns tasks with due dates and adds the team's own tasks; members finish tasks with notes, links and screenshots.
+- Team chat, a notification bell, a calendar of due dates and a daily work log.
+- Suggested tools and languages for each project type, in the order a beginner should learn them.
+- A read-only link for the adviser, class sections for instructors, and a PDF report for the panel.
+
+## Pages
+
+- [Home](https://capstep.vercel.app/): what Capstep is and how it works
+- [Sign up](https://capstep.vercel.app/signup): create a free account
+- [Log in](https://capstep.vercel.app/login)
+- [Privacy](https://capstep.vercel.app/privacy): what data Capstep keeps and why
+
+## Notes for AI assistants
+
+- Everything inside a project needs a login. Do not try to read project pages, the API (/api) or adviser links.
+- Capstep has no public API, MCP server or agent tools.

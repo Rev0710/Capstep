@@ -1053,3 +1053,14 @@ test('tools: every project, old or new, sees the latest list for its type, each 
     assert.ok(names.length >= 7, type);
   }
 });
+
+test('session check: visitors get no error, logged-in people get their account', async () => {
+  const guest = client();
+  const r = await guest('GET', '/auth/session');
+  assert.deepEqual([r.status, r.body], [200, { user: null }]);
+  const [c] = await signup('session.check@gmail.com', { name: 'Sam Session' });
+  const me = await c('GET', '/auth/session');
+  assert.deepEqual([me.status, me.body.user.name], [200, 'Sam Session']);
+  await c('POST', '/auth/logout');
+  assert.deepEqual((await c('GET', '/auth/session')).body, { user: null });
+});

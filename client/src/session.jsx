@@ -10,7 +10,7 @@ export function SessionProvider({ children }) {
   const check = () => {
     setOffline('');
     setUser(undefined);
-    api.get('/auth/me').then((r) => setUser(r.user)).catch((e) => {
+    api.get('/auth/session').then((r) => setUser(r.user)).catch((e) => {
       if (e.status !== 401) setOffline(e.message);
       setUser(null);
     });

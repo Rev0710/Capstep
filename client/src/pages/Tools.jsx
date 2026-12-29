@@ -1,4 +1,5 @@
 import { useOutletContext } from 'react-router-dom';
+import './Tools.css';
 import { Guide } from '../components/ui.jsx';
 import ToolIcon from '../components/ToolIcon.jsx';
 

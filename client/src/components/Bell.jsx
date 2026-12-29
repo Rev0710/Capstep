@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import './Bell.css';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 

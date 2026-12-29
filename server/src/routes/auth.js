@@ -204,6 +204,18 @@ router.post('/logout', (req, res) => {
 
 router.get('/me', requireUser, (req, res) => res.json({ user: publicUser(req.user) }));
 
+// The check the app makes when it opens. Visitors who are not logged in get { user: null }, not an error,
+// so the browser console stays clean (PageSpeed and Lighthouse count 401 answers as errors).
+router.get('/session', async (req, res) => {
+  try {
+    await requireUser(req, res, () => {});
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 401) return res.json({ user: null });
+    throw err;
+  }
+  res.json({ user: publicUser(req.user) });
+});
+
 router.patch('/me', requireUser, async (req, res) => {
   const data = parse(z.object({ name, expertise }).partial(), req.body);
   if (data.name !== undefined) req.user.name = data.name;

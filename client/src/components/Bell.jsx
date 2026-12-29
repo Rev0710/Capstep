@@ -53,6 +53,7 @@ function describe(n) {
   if (n.kind === 'assigned') return { icon: 'task', text: <>{n.by} gave you {task}{n.text && <>, due {dayName(n.text)}</>}.</> };
   if (n.kind === 'due') return { icon: 'clock', text: <>{task} is due {dayName(n.text)}.</> };
   if (n.kind === 'defense') return { icon: 'defense', text: <>Your defense for <b>{n.projectTitle}</b> is {dayName(n.text) === 'tomorrow' || dayName(n.text) === 'today' ? dayName(n.text) : `on ${dayName(n.text)}`}{n.by && <>, {n.by}</>}.</> };
+  if (n.kind === 'recommendation') return { icon: 'defense', text: <>{n.by} gave you a panel recommendation: <q>{n.text}</q></> };
   if (n.kind === 'late') return { icon: 'late', text: <>{task} is late. It was due {dayName(n.text)}.</> };
   return { icon: 'comment', text: <>{n.count > 1 ? `${n.count} new comments` : `${n.by} commented`} on {task}: <q>{n.text}</q></> };
 }
@@ -147,7 +148,7 @@ export default function Bell() {
             {data?.items.map((n) => {
               const { icon, text } = describe(n);
               return (
-                <li key={n.id}><button className={`bell-item${n.read ? '' : ' unread'}`} onClick={() => go(n.kind === 'defense' ? `/app/p/${n.project}/defense` : `/app/p/${n.project}/roadmap?task=${n.task}`, n.id)}>
+                <li key={n.id}><button className={`bell-item${n.read ? '' : ' unread'}`} onClick={() => go(n.kind === 'defense' ? `/app/p/${n.project}/defense` : n.kind === 'recommendation' ? `/app/p/${n.project}/defense#recommendations` : `/app/p/${n.project}/roadmap?task=${n.task}`, n.id)}>
                   <span className={`bell-icon ${icon}`}><Icon d={icons[icon]} /></span>
                   <span className="bell-text"><span>{text}</span><small>{n.projectTitle} · {ago(n.at)}</small></span>
                   {!n.read && <span className="bell-dot" aria-label="New" />}

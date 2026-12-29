@@ -39,6 +39,16 @@ export const ACTIONS = {
   'defense.sheet': ['defense', (d) => `saved the scores of ${d.panelist}: ${d.verdict}`],
   'defense.sheet_deleted': ['defense', (d) => `deleted the scores of ${d.panelist}`],
   'defense.revisions': ['defense', (d) => `added ${d.count} ${d.count === 1 ? 'revision' : 'revisions'} as tasks`],
+  'rec.sheet': ['files', () => 'uploaded a photo of the panel recommendation sheet'],
+  'rec.sheet_deleted': ['files', () => 'deleted a photo of the panel recommendation sheet'],
+  'rec.proof': ['files', (d) => `added a screenshot to the recommendation ${q(d.text)}`],
+  'rec.added': ['defense', (d) => `added the panel recommendation ${q(d.text)}`],
+  'rec.edited': ['defense', (d) => `edited the panel recommendation ${q(d.text)}`],
+  'rec.deleted': ['defense', (d) => `deleted the panel recommendation ${q(d.text)}`],
+  'rec.done': ['defense', (d) => `marked the panel recommendation ${q(d.text)} as implemented`],
+  'rec.reopened': ['defense', (d) => `reopened the panel recommendation ${q(d.text)}`],
+  'rec.confirmed': ['defense', (d) => `confirmed the panel recommendation ${q(d.text)} is implemented`],
+  'rec.returned': ['defense', (d) => `sent back the panel recommendation ${q(d.text)}${d.note ? `: ${d.note}` : ''}`],
 };
 export const KINDS = ['task', 'team', 'defense', 'files'];
 export const UNDO_MINUTES = 10;

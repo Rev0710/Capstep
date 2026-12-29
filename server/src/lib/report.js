@@ -7,6 +7,7 @@ import { getProgress } from './progress.js';
 import { methods } from '../data/templates.js';
 import { toolsFor } from '../data/tools.js';
 import { defenseView } from './defense.js';
+import { recommendationsForReport } from '../routes/recommendations.js';
 
 const asset = (name) => fileURLToPath(new URL(`../../assets/${name}`, import.meta.url));
 const NAVY = '#0e1f33';
@@ -47,7 +48,9 @@ export async function buildReport(project, { from, to, today }) {
   const titleOf = (id) => project.tasks.find((t) => String(t._id) === String(id))?.title || '';
   const shape = (t) => ({ id: t._id, title: t.title, custom: !!t.custom, note: t.note, links: t.links, images: t.images, completedAt: t.completedAt, completedBy: t.completedBy && everyone.length > 1 ? names(t.completedBy) : '', assignee: t.assignee ? names(t.assignee) : '', dueDate: t.dueDate, late: late(t), countedAnyway: t.countedAnyway, review: t.review?.verdict ? { verdict: t.review.verdict, feedback: t.review.feedback } : null });
 
+  const recommendations = await recommendationsForReport(project);
   return {
+    recommendations,
     title: project.title, description: project.description, type: project.typeTitle, installable: project.installable,
     method: methods.find((m) => m.key === project.method)?.title || project.method,
     team: project.team.length ? project.team : team.map(names), adviser: project.adviser, school: project.school, preOralDate: project.preOralDate, summary: project.panelSummary,
@@ -267,6 +270,27 @@ export async function reportPdf(r, project, studentName) {
   const left = r.phases.filter((p) => p.remaining.length);
   if (!left.length) say('All tasks are finished.');
   for (const p of left) { room(40); say(p.title, { font: 'bold', gap: 1 }); say(p.remaining.map((t) => `${t.title}${t.needsFix ? ' (needs a fix)' : ''}${t.assignee ? ` (${t.assignee}, due ${longDate(t.dueDate)}${t.late ? ', late' : ''})` : ''}`).join(', ') + '.', { gap: 7 }); }
+
+  // What the panel asked for, and what the team did about each one.
+  if (r.recommendations?.length) {
+    const done = r.recommendations.filter((x) => x.status === 'done').length;
+    heading('Panel recommendations');
+    say(`${done} of ${r.recommendations.length} ${r.recommendations.length === 1 ? 'recommendation is' : 'recommendations are'} implemented.`, { size: 9.5 });
+    const stamp = (d) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' });
+    r.recommendations.forEach((x, n) => {
+      room(60);
+      say(`${n + 1}. ${x.text}`, { font: 'bold', gap: 1 });
+      const meta = [x.panelist && `From ${x.panelist}`, x.assignee && `Assigned to ${x.assignee}`].filter(Boolean).join(' · ');
+      if (meta) say(meta, { size: 9.5, gap: 1 });
+      if (x.status === 'done') {
+        say(`Implemented${x.doneBy ? ` by ${x.doneBy}` : ''}${x.doneAt ? ` on ${stamp(x.doneAt)}` : ''}: ${x.comment}`, { gap: 1 });
+        if (x.review?.state === 'confirmed') say(`Confirmed by ${x.review.by}${x.review.note ? `: ${x.review.note}` : ''}`, { size: 9.5, gap: 1 });
+      } else {
+        say(x.review?.state === 'returned' ? `Not yet implemented. Sent back by ${x.review.by}: ${x.review.note}` : 'Not yet implemented.', { gap: 1 });
+      }
+      doc.y += 6;
+    });
+  }
 
   if (r.history) {
     heading('Project history');

@@ -5,6 +5,7 @@ import Comments from '../components/Comments.jsx';
 import Contributions from '../components/Contributions.jsx';
 import HistoryFeed from '../components/History.jsx';
 import DefensePanel from '../components/DefensePanel.jsx';
+import Recommendations from '../components/Recommendations.jsx';
 import { Bar, Check, Circle, Loading, Logo, Problem, Ring, useTitle } from '../components/ui.jsx';
 
 const NAME_KEY = 'capstep:adviser-name';
@@ -120,7 +121,7 @@ export default function Adviser({ staff }) {
 
         {tab === 'contrib' && <Contributions base={base} />}
         {tab === 'history' && staff && <section className="panel"><HistoryFeed base={`${base}/activity`} exportName={project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'team'} /></section>}
-        {tab === 'defense' && (staff ? <DefensePanel base={`${base}/defense`} /> : <DefenseBrief d={project.defense} />)}
+        {tab === 'defense' && (staff ? <><DefensePanel base={`${base}/defense`} /><Recommendations base={`${base}/recommendations`} staff /></> : <DefenseBrief d={project.defense} />)}
         {tab === 'logs' && <section className="panel">
           <h2>Daily log</h2>
           {!logs && <Loading />}

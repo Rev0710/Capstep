@@ -21,6 +21,8 @@ import { toolsFor } from '../data/tools.js';
 import { buildReport, reportPdf, logCsv, fileName, namesOf } from '../lib/report.js';
 import { record, taskState, listActivity, activityQuery } from '../lib/activity.js';
 import { activityRouter } from './activity.js';
+import { recommendationsRouter } from './recommendations.js';
+import { RecSheet, Recommendation } from '../models/index.js';
 import { Activity } from '../models/index.js';
 
 const router = Router();
@@ -153,7 +155,7 @@ router.delete('/:id/section', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   const project = await openAsOwner(req);
-  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id }), Notice.deleteMany({ project: project._id }), Activity.deleteMany({ project: project._id })]);
+  await Promise.all([Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id }), Notice.deleteMany({ project: project._id }), Activity.deleteMany({ project: project._id }), RecSheet.deleteMany({ project: project._id }), Recommendation.deleteMany({ project: project._id })]);
   await project.deleteOne();
   res.json({ ok: true });
 });
@@ -314,6 +316,9 @@ router.post('/:id/tasks', async (req, res) => {
 
 // What happened in the project. The team can undo their own finish or reopen for a few minutes.
 router.use('/:id/activity', activityRouter(open, { afterUndo: async (p, req) => ({ project: await view(p, req.user) }) }));
+
+// Panel recommendations: open to the whole team.
+router.use('/:id/recommendations', recommendationsRouter(open, (req, p) => (isOwner(p, req.user) ? 'leader' : 'member')));
 
 // Defense schedule, score sheet and scores. The leader types in the scores; teammates read them once complete.
 router.use('/:id/defense', defenseRouter(open, (req, p) => (isOwner(p, req.user) ? 'leader' : 'member'), (project, phaseKey, tasks) => {

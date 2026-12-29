@@ -1491,3 +1491,76 @@ test('activity history: the section instructor can read it, but not undo', async
   assert.equal((await teacher('POST', `${base}/${h.items[0].id}/undo`)).status, 404);
   assert.equal((await teacher('GET', `${base}/export.csv`)).status, 200);
 });
+
+test('panel recommendations: any teammate uploads the hard copy and lists items, marks them done with a comment; the instructor confirms or sends back', async () => {
+  const [teacher, tInfo] = await signup('rec.teacher@gmail.com', { name: 'Tess Teacher' });
+  await User.updateOne({ _id: tInfo.body.user.id }, { role: 'instructor' });
+  const [lead, lInfo] = await signup('rec.lead@gmail.com', { name: 'Lea Lead' });
+  const [mem, mInfo] = await signup('rec.mem@gmail.com', { name: 'Mo Member' });
+  const [out] = await signup('rec.out@gmail.com', { name: 'Oz Outside' });
+  const sec = (await teacher('POST', '/sections', { name: 'BSIT 4C' })).body.section;
+  const p = (await newProject(lead)).body.project;
+  await lead('POST', `/projects/${p._id}/section`, { code: sec.code });
+  const code = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  assert.equal((await mem('POST', `/projects/join/${code}`)).status, 200);
+  const url = `/projects/${p._id}/recommendations`;
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
+
+  // Outsiders cannot see it; a member can upload the sheet photo and add items.
+  assert.equal((await out('GET', url)).status, 404);
+  assert.equal((await mem('POST', `${url}/sheets`, Buffer.from('<svg/>'), { 'Content-Type': 'image/jpeg' })).status, 400);
+  let r = await mem('POST', `${url}/sheets?note=Page%201`, jpg, { 'Content-Type': 'image/jpeg' });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.sheets[0].note, 'Page 1');
+  assert.equal((await lead('GET', r.body.sheets[0].url.replace('/api', ''))).status, 200);
+  assert.equal((await mem('POST', `${url}/items`, { text: 'Add', panelist: '' })).status, 400);
+  assert.equal((await mem('POST', `${url}/items`, { text: 'Add a search bar to the patient list.', assignee: String(tInfo.body.user.id) })).status, 400); // not in the team
+  r = await mem('POST', `${url}/items`, { text: 'Add a search bar to the patient list.', panelist: 'Dr. Reyes', assignee: String(lInfo.body.user.id) });
+  assert.equal(r.status, 201);
+  const item = r.body.items[0];
+  assert.equal(item.assignee.name, 'Lea Lead');
+  assert.equal(item.canEdit, true);
+  // The leader got a notice.
+  const bell = (await lead('GET', '/notifications')).body.items;
+  assert.ok(bell.some((n) => n.kind === 'recommendation' && n.by === 'Mo Member'));
+
+  // The leader can edit anyone's item; the instructor cannot change anything.
+  assert.equal((await lead('PATCH', `${url}/items/${item.id}`, { text: 'Add a search bar and filters to the patient list.', panelist: 'Dr. Reyes', assignee: String(mInfo.body.user.id) })).status, 200);
+  const staff = `/sections/${sec.id}/projects/${p._id}/recommendations`;
+  assert.equal((await teacher('POST', `${staff}/items`, { text: 'Something new to add here.' })).status, 403);
+  assert.equal((await teacher('POST', `${staff}/items/${item.id}/review`, { state: 'confirmed' })).status, 400); // not done yet
+
+  // Done needs a comment; screenshots can be attached.
+  assert.equal((await lead('POST', `${url}/items/${item.id}/done`, { comment: '' })).status, 400);
+  r = await lead('POST', `${url}/items/${item.id}/done`, { comment: 'Added search and two filters on the Patients page.' });
+  assert.equal(r.body.items[0].status, 'done');
+  assert.equal(r.body.counts.done, 1);
+  r = await lead('POST', `${url}/items/${item.id}/proof`, jpg, { 'Content-Type': 'image/jpeg' });
+  assert.equal(r.body.items[0].proof.length, 1);
+
+  // The instructor sends it back (a note is needed), the team fixes it, then the instructor confirms.
+  assert.equal((await teacher('POST', `${staff}/items/${item.id}/review`, { state: 'returned' })).status, 400);
+  r = await teacher('POST', `${staff}/items/${item.id}/review`, { state: 'returned', note: 'The filters do not work on phones.' });
+  assert.equal(r.body.items[0].status, 'open');
+  assert.equal(r.body.items[0].review.state, 'returned');
+  await mem('POST', `${url}/items/${item.id}/done`, { comment: 'Fixed the filters on small screens.' });
+  r = await teacher('POST', `${staff}/items/${item.id}/review`, { state: 'confirmed' });
+  assert.equal(r.body.items[0].review.by, 'Tess Teacher');
+  assert.equal(r.body.counts.confirmed, 1);
+
+  // A member cannot delete someone else's item or photo; history and the PDF report have it.
+  const second = (await lead('POST', `${url}/items`, { text: 'Explain the sample size in Chapter 3.' })).body.items[1];
+  assert.equal((await mem('DELETE', `${url}/items/${second.id}`)).status, 403);
+  const hist = (await lead('GET', `/projects/${p._id}/activity?kind=defense`)).body.items.map((a) => a.text);
+  assert.ok(hist.some((t) => t.startsWith('confirmed the panel recommendation')));
+  assert.ok(hist.some((t) => t.startsWith('sent back the panel recommendation')));
+  const report = (await lead('GET', `/projects/${p._id}/report`)).body;
+  assert.equal(report.recommendations.length, 2);
+  assert.equal((await lead('GET', `/projects/${p._id}/report.pdf`)).status, 200);
+
+  // Deleting the project removes them.
+  await lead('DELETE', `/projects/${p._id}`);
+  const { RecSheet, Recommendation } = await import('../src/models/index.js');
+  assert.equal(await Recommendation.countDocuments({ project: p._id }), 0);
+  assert.equal(await RecSheet.countDocuments({ project: p._id }), 0);
+});

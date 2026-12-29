@@ -279,7 +279,7 @@ const noticeSchema = new Schema({
   user: { type: Schema.Types.ObjectId, required: true },
   project: { type: Schema.Types.ObjectId, required: true },
   task: Schema.Types.ObjectId,
-  kind: { type: String, enum: ['assigned', 'due', 'late', 'comment', 'defense'], required: true },
+  kind: { type: String, enum: ['assigned', 'due', 'late', 'comment', 'defense', 'recommendation'], required: true },
   by: { type: String, default: '' }, // who did it
   text: { type: String, default: '' }, // a short part of the comment, or the due date
   count: { type: Number, default: 1 }, // comments on the same task are grouped until read
@@ -322,3 +322,34 @@ export const Image = model('Image', imageSchema);
 export const AiUsage = model('AiUsage', aiUsageSchema);
 export const IssueReport = model('IssueReport', issueReportSchema);
 export const ReportImage = model('ReportImage', reportImageSchema);
+
+// Panel recommendations after a defense. Any teammate can upload photos of the panel's paper sheet
+// and list what has to change; each item is marked implemented with a comment, and the instructor can confirm it.
+const recSheetSchema = new Schema(
+  {
+    project: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    by: { type: Schema.Types.ObjectId, ref: 'User' },
+    image: { type: Schema.Types.ObjectId, ref: 'Image', required: true },
+    note: { type: String, default: '' },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+export const RecSheet = model('RecSheet', recSheetSchema);
+
+const recommendationSchema = new Schema(
+  {
+    project: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    by: { type: Schema.Types.ObjectId, ref: 'User' },
+    text: { type: String, required: true },
+    panelist: { type: String, default: '' },
+    assignee: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    status: { type: String, enum: ['open', 'done'], default: 'open' },
+    doneBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    doneAt: Date,
+    comment: { type: String, default: '' }, // what the team changed
+    proof: [{ type: Schema.Types.ObjectId, ref: 'Image' }],
+    review: new Schema({ state: { type: String, enum: ['confirmed', 'returned'] }, by: String, note: { type: String, default: '' }, at: Date }, { _id: false }),
+  },
+  { timestamps: true },
+);
+export const Recommendation = model('Recommendation', recommendationSchema);

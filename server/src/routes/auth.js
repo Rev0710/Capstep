@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { Activity, User, Project, Log, Image, AiUsage, IssueReport, ReportImage, Comment, Section, Message, ChatSeen, Notice, PushSub } from '../models/index.js';
+import { Activity, User, Project, Log, Image, AiUsage, IssueReport, ReportImage, Comment, Section, Message, ChatSeen, Notice, PushSub, RecSheet, Recommendation } from '../models/index.js';
 import { HttpError, parse } from '../lib/http.js';
 import { startSession, endSession, requireUser, publicUser, twoFactorTicket, readTicket } from '../lib/auth.js';
 import { newSecret, checkCode as checkTotp, otpauthUrl } from '../lib/totp.js';
@@ -320,7 +320,7 @@ router.post('/delete', requireUser, byUser, async (req, res) => {
     const others = project.members.filter((m) => String(m.user) !== String(owner));
     if (String(project.owner) === String(owner)) {
       if (!others.length) {
-        await Promise.all([Activity.deleteMany({ project: project._id }), Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id }), Notice.deleteMany({ project: project._id })]);
+        await Promise.all([Activity.deleteMany({ project: project._id }), Log.deleteMany({ project: project._id }), Image.deleteMany({ project: project._id }), Comment.deleteMany({ project: project._id }), Message.deleteMany({ project: project._id }), ChatSeen.deleteMany({ project: project._id }), Notice.deleteMany({ project: project._id }), RecSheet.deleteMany({ project: project._id }), Recommendation.deleteMany({ project: project._id })]);
         await project.deleteOne();
         continue;
       }

@@ -104,6 +104,17 @@ const defenseSchema = new Schema(
   { _id: false },
 );
 
+// Thesis chapters: each one moves Draft → Review → Revise → Approved. Every submission keeps its document link as a version.
+export const STANDARD_CHAPTERS = ['Introduction', 'Review of Related Literature', 'Methodology', 'Results and Discussion', 'Summary, Conclusion and Recommendations'];
+const chapterSchema = new Schema({
+  title: { type: String, required: true },
+  status: { type: String, enum: ['draft', 'review', 'revise', 'approved'], default: 'draft' },
+  due: { type: String, default: '' }, // YYYY-MM-DD
+  link: { type: String, default: '' }, // the newest document link
+  versions: [new Schema({ v: Number, link: String, note: { type: String, default: '' }, by: { type: Schema.Types.ObjectId, ref: 'User' }, at: Date }, { _id: false })],
+  review: new Schema({ state: { type: String, enum: ['approved', 'revise'] }, by: String, note: { type: String, default: '' }, at: Date }, { _id: false }),
+});
+
 const projectSchema = new Schema(
   {
     owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -130,6 +141,7 @@ const projectSchema = new Schema(
     defense: { type: defenseSchema, default: () => ({}) },
     phases: [new Schema(phaseFields, { _id: false })],
     tasks: [projectTask],
+    chapters: { type: [chapterSchema], default: () => STANDARD_CHAPTERS.map((title) => ({ title })) },
     tools: [new Schema({ part: String, name: String, why: String, learnUrl: String }, { _id: false })],
   },
   { timestamps: true },
@@ -224,7 +236,7 @@ const activitySchema = new Schema(
     project: { type: Schema.Types.ObjectId, required: true },
     actor: { type: Schema.Types.ObjectId, ref: 'User' },
     actorName: String, // kept, so the entry still reads well if the account is deleted
-    kind: { type: String, enum: ['task', 'team', 'defense', 'files'], required: true },
+    kind: { type: String, enum: ['task', 'team', 'defense', 'files', 'chapters'], required: true },
     action: { type: String, required: true },
     task: Schema.Types.ObjectId,
     data: { type: Schema.Types.Mixed, default: {} }, // the words that fill the sentence, such as the task title
@@ -279,7 +291,7 @@ const noticeSchema = new Schema({
   user: { type: Schema.Types.ObjectId, required: true },
   project: { type: Schema.Types.ObjectId, required: true },
   task: Schema.Types.ObjectId,
-  kind: { type: String, enum: ['assigned', 'due', 'late', 'comment', 'defense', 'recommendation'], required: true },
+  kind: { type: String, enum: ['assigned', 'due', 'late', 'comment', 'defense', 'recommendation', 'chapter'], required: true },
   by: { type: String, default: '' }, // who did it
   text: { type: String, default: '' }, // a short part of the comment, or the due date
   count: { type: Number, default: 1 }, // comments on the same task are grouped until read

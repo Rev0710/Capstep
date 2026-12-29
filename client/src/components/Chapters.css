@@ -1,0 +1,70 @@
+/* ---------- Thesis chapters ---------- */
+.chapters{display:grid;gap:16px}
+.chapters-sum{display:grid;gap:10px}
+.chapters-sum>div:first-child{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.chapters-sum b{font-size:2rem;font-weight:800;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
+.chapters-sum b span{font-size:1rem;color:var(--soft);font-weight:650}
+.chapters-sum small{color:var(--soft);font-weight:600}
+.ch-bar{height:8px;border-radius:99px;background:rgb(var(--ink)/.1);overflow:hidden}
+.ch-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#2f7bf0,#1450c2);transition:width .5s cubic-bezier(.22,1,.36,1)}
+
+.ch-list{display:grid;gap:12px}
+.ch{display:grid;gap:12px;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--shadow)}
+.glass-page .ch{background:var(--glass);border-color:var(--glass-edge);box-shadow:var(--glass-shadow)}
+.ch.is-approved{border-color:rgb(22 163 74/.4)}
+.ch-top{display:flex;align-items:flex-start;gap:14px}
+.ch-num{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;font-weight:800;background:rgb(var(--ink)/.07)}
+.ch.is-review .ch-num{background:rgb(47 123 240/.15);color:#1d5fd1}
+.ch.is-revise .ch-num{background:rgb(234 88 12/.15);color:#c2410c}
+.ch.is-approved .ch-num{background:#16a34a;color:#fff}
+.ch-title{flex:1;min-width:0;display:grid;gap:6px}
+.ch-title h2{font-size:1.08rem;line-height:1.3;overflow-wrap:anywhere}
+.ch-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;color:var(--soft);font-size:.88rem}
+.ch-late{color:#dc2626;font-weight:650}
+[data-theme=dark] .ch-late{color:#f87171}
+.ch-pill{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:99px;font-size:.8rem;font-weight:700}
+.ch-pill.draft{background:rgb(var(--ink)/.08);color:var(--navy)}
+.ch-pill.review{background:rgb(47 123 240/.14);color:#1d5fd1}
+.ch-pill.revise{background:rgb(234 88 12/.14);color:#c2410c}
+.ch-pill.approved{background:rgb(22 163 74/.14);color:#15803d}
+[data-theme=dark] .ch-pill.review,[data-theme=dark] .ch.is-review .ch-num{color:#7cb2ff}
+[data-theme=dark] .ch-pill.revise,[data-theme=dark] .ch.is-revise .ch-num{color:#fb923c}
+[data-theme=dark] .ch-pill.approved{color:#4ade80}
+.ch-order{display:flex;gap:4px}
+.ch-order .icon-btn{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--navy);cursor:pointer}
+.ch-order .icon-btn:disabled{opacity:.35;cursor:default}
+
+/* Draft → Review → Revise → Approved */
+.ch-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ch-steps li{position:relative;padding-top:12px;font-size:.8rem;font-weight:650;color:var(--soft)}
+.ch-steps li::before{content:'';position:absolute;inset:0 0 auto;height:5px;border-radius:99px;background:rgb(var(--ink)/.1)}
+.ch-steps li.past::before{background:#16a34a}
+.ch-steps li.now{color:var(--navy)}
+.ch-steps li.now::before{background:linear-gradient(90deg,#2f7bf0,#1450c2)}
+.ch.is-revise .ch-steps li.now::before{background:#ea580c}
+
+.ch-link a{font-weight:650}
+.ch-review{display:grid;gap:2px;padding:10px 12px;border-radius:12px;font-size:.92rem}
+.ch-review small{color:var(--soft);font-weight:500}
+.ch-review span{white-space:pre-wrap;overflow-wrap:anywhere}
+.ch-review.approved{background:rgb(22 163 74/.07);border:1px solid rgb(22 163 74/.2)}
+.ch-review.revise{background:rgb(234 88 12/.07);border:1px solid rgb(234 88 12/.25)}
+.ch-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.ch-actions .link{font-size:.9rem}
+.ch-del{color:#dc2626!important}
+[data-theme=dark] .ch-del{color:#f87171!important}
+.ch-form{display:grid;gap:12px}
+.ch-form .field{margin:0}
+.ch-form-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+.ch-add{justify-self:start}
+.ch-versions{display:grid;gap:8px;padding:12px;border-radius:12px;background:rgb(var(--ink)/.03)}
+.ch-versions li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:.9rem}
+.ch-versions small{color:var(--soft)}
+.ch-versions p{flex-basis:100%;color:var(--soft);overflow-wrap:anywhere}
+
+@media(max-width:600px){
+  .ch{padding:14px}
+  .ch-form-row{grid-template-columns:minmax(0,1fr)}
+  .ch-steps li{font-size:.72rem}
+}
+@media(prefers-reduced-motion:reduce){.ch-bar i{transition:none}}

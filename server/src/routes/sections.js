@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { activityRouter } from './activity.js';
 import { recommendationsRouter } from './recommendations.js';
+import { chaptersRouter } from './chapters.js';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { Section, Project, Log } from '../models/index.js';
@@ -113,6 +114,7 @@ async function openTeam(req) {
   return project;
 }
 router.use('/:sectionId/projects/:projectId/activity', activityRouter(openTeam));
+router.use('/:sectionId/projects/:projectId/chapters', chaptersRouter(openTeam, () => 'instructor'));
 router.use('/:sectionId/projects/:projectId/recommendations', recommendationsRouter(openTeam, () => 'instructor'));
 router.use('/:sectionId/projects/:projectId/defense', defenseRouter(openTeam, () => 'instructor'));
 router.use('/:sectionId/projects/:projectId', reviewRouter(openTeam, (req) => `${req.user.name} (instructor)`));

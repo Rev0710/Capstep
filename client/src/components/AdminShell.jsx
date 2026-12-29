@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import './AdminShell.css';
+import '../pages/Choose.css';
+import './Glass.css';
 import Avatar from './Avatar.jsx';
 import SearchHost, { SearchButton, clearRecent } from './Search.jsx';
 import TourHost, { startTour } from './Tour.jsx';
@@ -70,7 +72,8 @@ export default function AdminShell() {
   }, [menu]);
 
   return (
-    <div className="admin">
+    <div className="admin choose glass-page">
+      <div className="choose-blobs" aria-hidden="true"><i /><i /><i /></div>
       <a className="skip" href="#admin-content">Skip to content</a>
       <header className="admin-bar">
         <button ref={toggle} className="admin-menu" aria-expanded={menu} aria-controls="admin-side" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>

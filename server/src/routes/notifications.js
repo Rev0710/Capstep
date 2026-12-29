@@ -46,6 +46,16 @@ export async function remind(user, projects) {
       ops.push({ updateOne: { filter: { user: user._id, key }, update: { $setOnInsert: { project: p._id, task: t._id, kind, text: t.dueDate } }, upsert: true } });
     }
   }
+  // Chapter deadlines: everyone in the team, until the chapter is approved.
+  for (const p of projects) {
+    for (const c of p.chapters || []) {
+      if (!c.due || c.status === 'approved') continue;
+      const kind = c.due < today ? 'late' : c.due <= soon ? 'due' : '';
+      if (!kind) continue;
+      const key = `chapter-${kind}:${c._id}:${c.due}`;
+      ops.push({ updateOne: { filter: { user: user._id, key }, update: { $setOnInsert: { project: p._id, kind: 'chapter', by: kind, text: `${c.title}|${c.due}` } }, upsert: true } });
+    }
+  }
   for (const p of projects) {
     const date = p.defense?.date;
     if (!date || date < today) continue;
@@ -65,6 +75,10 @@ export async function remind(user, projects) {
 function reminderPush(n, projects) {
   const p = projects.find((x) => String(x._id) === String(n.project));
   const t = p?.tasks.find((x) => String(x._id) === String(n.task));
+  if (n.kind === 'chapter') {
+    const [name, due] = n.text.split('|');
+    return { title: n.by === 'late' ? 'A chapter is late' : 'A chapter is due soon', body: `${name} in ${p.title} ${n.by === 'late' ? 'was' : 'is'} due ${shortDay(due)}.`, url: `/app/p/${p._id}/chapters`, tag: `chapter-${p._id}` };
+  }
   if (n.kind === 'defense') {
     const when = n.key.startsWith('defense1') ? 'tomorrow' : `on ${shortDay(n.text)}`;
     return { title: `Defense ${when}`, body: `${p.title}${n.by ? `, ${n.by}` : ''}. Check your slides and the score sheet.`, url: `/app/p/${p._id}/defense`, tag: `defense-${p._id}` };
@@ -76,7 +90,7 @@ function reminderPush(n, projects) {
   };
 }
 
-const PROJECT_FIELDS = 'title tasks._id tasks.title tasks.assignee tasks.status tasks.dueDate defense.date defense.time defense.room';
+const PROJECT_FIELDS = 'title tasks._id tasks.title tasks.assignee tasks.status tasks.dueDate defense.date defense.time defense.room chapters._id chapters.title chapters.due chapters.status';
 // Every hour: make new reminders for people with push turned on, and send them. Nothing at quiet hours,
 // so the morning check sends what waited.
 export async function sendReminders() {
@@ -108,7 +122,10 @@ router.get('/', async (req, res) => {
   for (const n of stored) {
     const p = byId.get(String(n.project));
     const t = p?.tasks.find((x) => String(x._id) === String(n.task));
-    const gone = !p || (n.task && !t) || (n.kind === 'defense' && (p.defense?.date !== n.text || n.text < dayIn(0))) || ((n.kind === 'due' || n.kind === 'late') && (t.status === 'done' || String(t.assignee) !== String(me._id) || t.dueDate !== n.text));
+    // A chapter deadline reminder goes away once the chapter is approved, deleted or its deadline moved.
+    const ch = n.kind === 'chapter' && /^chapter-(due|late):/.test(n.key || '') && p ? (p.chapters || []).find((c) => String(c._id) === n.key.split(':')[1]) : undefined;
+    const staleChapter = n.kind === 'chapter' && /^chapter-(due|late):/.test(n.key || '') && (!ch || ch.status === 'approved' || ch.due !== n.text.split('|')[1]);
+    const gone = !p || staleChapter || (n.task && !t) || (n.kind === 'defense' && (p.defense?.date !== n.text || n.text < dayIn(0))) || ((n.kind === 'due' || n.kind === 'late') && (t.status === 'done' || String(t.assignee) !== String(me._id) || t.dueDate !== n.text));
     if (gone) { if (!n.read) stale.push(n._id); continue; }
     if (items.length < 30) items.push({ id: n._id, kind: n.kind, project: n.project, projectTitle: p.title, task: n.task || null, taskTitle: t?.title || '', by: n.by, text: n.text, count: n.count, at: n.createdAt, read: n.read });
   }

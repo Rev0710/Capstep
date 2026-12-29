@@ -39,6 +39,14 @@ export const ACTIONS = {
   'defense.sheet': ['defense', (d) => `saved the scores of ${d.panelist}: ${d.verdict}`],
   'defense.sheet_deleted': ['defense', (d) => `deleted the scores of ${d.panelist}`],
   'defense.revisions': ['defense', (d) => `added ${d.count} ${d.count === 1 ? 'revision' : 'revisions'} as tasks`],
+  'chapter.added': ['chapters', (d) => `added the chapter ${q(d.chapter)}`],
+  'chapter.renamed': ['chapters', (d) => `renamed the chapter ${q(d.from)} to ${q(d.chapter)}`],
+  'chapter.deleted': ['chapters', (d) => `deleted the chapter ${q(d.chapter)}`],
+  'chapter.due': ['chapters', (d) => (d.due ? `set the deadline of ${q(d.chapter)} to ${day(d.due)}` : `removed the deadline of ${q(d.chapter)}`)],
+  'chapter.submitted': ['chapters', (d) => `submitted ${q(d.chapter)} for review (version ${d.v})`],
+  'chapter.approved': ['chapters', (d) => `approved ${q(d.chapter)}`],
+  'chapter.revise': ['chapters', (d) => `asked for revisions on ${q(d.chapter)}${d.note ? `: ${d.note}` : ''}`],
+  'chapter.reopened': ['chapters', (d) => `reopened ${q(d.chapter)} as a draft`],
   'rec.sheet': ['files', () => 'uploaded a photo of the panel recommendation sheet'],
   'rec.sheet_deleted': ['files', () => 'deleted a photo of the panel recommendation sheet'],
   'rec.proof': ['files', (d) => `added a screenshot to the recommendation ${q(d.text)}`],
@@ -50,7 +58,7 @@ export const ACTIONS = {
   'rec.confirmed': ['defense', (d) => `confirmed the panel recommendation ${q(d.text)} is implemented`],
   'rec.returned': ['defense', (d) => `sent back the panel recommendation ${q(d.text)}${d.note ? `: ${d.note}` : ''}`],
 };
-export const KINDS = ['task', 'team', 'defense', 'files'];
+export const KINDS = ['task', 'team', 'defense', 'files', 'chapters'];
 export const UNDO_MINUTES = 10;
 const UNDOABLE = ['task.done', 'task.done_ai', 'task.reopened'];
 

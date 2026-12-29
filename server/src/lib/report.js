@@ -8,6 +8,7 @@ import { methods } from '../data/templates.js';
 import { toolsFor } from '../data/tools.js';
 import { defenseView } from './defense.js';
 import { recommendationsForReport } from '../routes/recommendations.js';
+import { chaptersForReport } from '../routes/chapters.js';
 
 const asset = (name) => fileURLToPath(new URL(`../../assets/${name}`, import.meta.url));
 const NAVY = '#0e1f33';
@@ -51,6 +52,7 @@ export async function buildReport(project, { from, to, today }) {
   const recommendations = await recommendationsForReport(project);
   return {
     recommendations,
+    chapters: chaptersForReport(project),
     title: project.title, description: project.description, type: project.typeTitle, installable: project.installable,
     method: methods.find((m) => m.key === project.method)?.title || project.method,
     team: project.team.length ? project.team : team.map(names), adviser: project.adviser, school: project.school, preOralDate: project.preOralDate, summary: project.panelSummary,
@@ -270,6 +272,20 @@ export async function reportPdf(r, project, studentName) {
   const left = r.phases.filter((p) => p.remaining.length);
   if (!left.length) say('All tasks are finished.');
   for (const p of left) { room(40); say(p.title, { font: 'bold', gap: 1 }); say(p.remaining.map((t) => `${t.title}${t.needsFix ? ' (needs a fix)' : ''}${t.assignee ? ` (${t.assignee}, due ${longDate(t.dueDate)}${t.late ? ', late' : ''})` : ''}`).join(', ') + '.', { gap: 7 }); }
+
+  // Where each thesis chapter stands.
+  if (r.chapters?.length) {
+    const ok = r.chapters.filter((c) => c.status === 'Approved').length;
+    heading('Thesis chapters');
+    say(`${ok} of ${r.chapters.length} ${r.chapters.length === 1 ? 'chapter is' : 'chapters are'} approved.`, { size: 9.5 });
+    const stamp = (d) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' });
+    for (const c of r.chapters) {
+      room(30);
+      const extra = [c.due && `due ${longDate(c.due)}`, c.versions && `${c.versions} ${c.versions === 1 ? 'version' : 'versions'}`, c.review?.state === 'approved' && `approved by ${c.review.by} on ${stamp(c.review.at)}`].filter(Boolean).join(', ');
+      say(`Chapter ${c.n}. ${c.title}: ${c.status}${extra ? ` (${extra})` : ''}`, { gap: 2 });
+    }
+    doc.y += 6;
+  }
 
   // What the panel asked for, and what the team did about each one.
   if (r.recommendations?.length) {

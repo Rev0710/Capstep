@@ -9,6 +9,7 @@ export const projectPages = [
   ['chat', 'Chat', 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5'],
   ['calendar', 'Calendar', 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01'],
   ['daily', 'Daily log', 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4'],
+  ['chapters', 'Chapters', 'M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6zM7 8h2M15 8h2'],
   ['tools', 'Tools', 'M8 7l-5 5 5 5M16 7l5 5-5 5'],
   ['defense', 'Defense', 'M12 3l9 4-9 4-9-4zM7 9v5c0 1.7 2.2 3 5 3s5-1.3 5-3V9M21 7v6'],
   ['history', 'History', 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2'],

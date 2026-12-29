@@ -25,10 +25,17 @@ export default function Calendar() {
         const state = t.status === 'done' ? (d.late ? 'done-late' : 'done') : d.late ? 'late' : d.days <= 2 ? 'soon' : 'open';
         return { key: t._id, date: t.dueDate, kind: 'task', task: t, state, who: t.assignee === project.me.id ? 'You' : t.assigneeName };
       });
+    // Chapter deadlines (not assigned to one person, so hidden when showing only my tasks).
+    if (!mine) for (const c of project.chapters || []) {
+      if (!c.due) continue;
+      const d = due({ dueDate: c.due, status: c.status === 'approved' ? 'done' : 'open' });
+      const state = c.status === 'approved' ? 'done' : d.late ? 'late' : d.days <= 2 ? 'soon' : 'open';
+      list.push({ key: `ch-${c._id}`, date: c.due, kind: 'chapter', chapter: c, state });
+    }
     if (project.preOralDate) list.push({ key: 'preoral', date: project.preOralDate, kind: 'preoral' });
     const byDay = {};
     for (const e of list) (byDay[e.date] ||= []).push(e);
-    for (const day of Object.values(byDay)) day.sort((a, b) => (a.kind === 'preoral' ? -1 : b.kind === 'preoral' ? 1 : a.task.title.localeCompare(b.task.title)));
+    for (const day of Object.values(byDay)) day.sort((a, b) => (a.kind === 'preoral' ? -1 : b.kind === 'preoral' ? 1 : titleOf(a).localeCompare(titleOf(b))));
     return { list, byDay };
   }, [project, mine]);
 
@@ -38,7 +45,7 @@ export default function Calendar() {
   const days = Array.from({ length: 42 }, (_, i) => iso(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)));
   const inMonth = (d) => Number(d.slice(5, 7)) - 1 === view.m;
   const shift = (n) => setView(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
-  const thisMonth = events.list.filter((e) => e.kind === 'task' && inMonth(e.date) && e.date.slice(0, 4) === String(view.y)).length;
+  const thisMonth = events.list.filter((e) => e.kind !== 'preoral' && inMonth(e.date) && e.date.slice(0, 4) === String(view.y)).length;
 
   const late = events.list.filter((e) => e.state === 'late').sort((a, b) => a.date.localeCompare(b.date));
   const upcoming = events.list.filter((e) => e.date >= now && e.state !== 'late' && !e.state?.startsWith('done')).sort((a, b) => a.date.localeCompare(b.date));
@@ -47,14 +54,14 @@ export default function Calendar() {
   return (
     <main className="page">
       <div className="head">
-        <div><p className="eyebrow">{late.length ? `${late.length} late · ` : ''}{upcoming.filter((e) => e.kind === 'task').length} coming up</p><h1>Calendar</h1></div>
+        <div><p className="eyebrow">{late.length ? `${late.length} late · ` : ''}{upcoming.filter((e) => e.kind !== 'preoral').length} coming up</p><h1>Calendar</h1></div>
         {team && <label className="mine-toggle"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only tasks assigned to me</label>}
       </div>
 
       {noDates && <p className="tip">No task has a due date yet. {project.me.role === 'owner' && team ? 'Open a task on the ' : 'The team leader assigns tasks with due dates on the '}<Link to="../roadmap">Roadmap</Link>{project.me.role === 'owner' && team ? ' to assign it with a due date.' : '.'}{!project.preOralDate && <> Add your pre-oral date in <Link to="../details">Details</Link>.</>}</p>}
 
       <ul className="cal-legend" aria-label="Colors">
-        <li className="preoral">Pre-oral</li><li className="late">Late</li><li className="soon">Due in 2 days</li><li className="open">Upcoming</li><li className="done">Done</li>
+        <li className="preoral">Pre-oral</li><li className="late">Late</li><li className="soon">Due in 2 days</li><li className="open">Upcoming</li><li className="done">Done</li>{(project.chapters || []).some((c) => c.due) && <li className="chapter">📘 Chapter deadline</li>}
       </ul>
 
       {/* Wide screens: month grid */}
@@ -99,7 +106,18 @@ export default function Calendar() {
   );
 }
 
+const titleOf = (e) => (e.kind === 'chapter' ? e.chapter.title : e.task.title);
 function Event({ e, compact, team, withDate }) {
+  if (e.kind === 'chapter') {
+    const label = { late: 'Late', soon: 'Due soon', open: 'Upcoming', done: 'Approved' }[e.state];
+    return (
+      <Link className={`cal-event chapter ${e.state}${compact ? ' compact' : ''}`} to="../chapters" title={`Chapter: ${e.chapter.title} · ${label}`}>
+        {withDate && <time>{niceDate(e.date)}</time>}
+        <b>{compact ? '' : 'Chapter: '}{e.chapter.title}</b>
+        {!compact && <small>Chapter deadline · {label}</small>}
+      </Link>
+    );
+  }
   if (e.kind === 'preoral') return <span className={`cal-event preoral${compact ? ' compact' : ''}`}>{withDate && <time>{niceDate(e.date)}</time>}<b>Pre-oral defense</b></span>;
   const label = { late: 'Late', soon: 'Due soon', open: 'Upcoming', done: 'Done', 'done-late': 'Done late' }[e.state];
   return (

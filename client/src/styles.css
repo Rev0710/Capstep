@@ -1020,3 +1020,7 @@ thead th{font-size:.7rem;color:var(--muted)}
 .profile-seg button:focus-visible{outline:2px solid var(--sky);outline-offset:1px}
 .profile-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .profile-out,.profile-out svg{color:var(--danger-text)!important}
+
+/* Chapter deadlines on the calendar: a book mark before the name */
+.cal-event.chapter b::before{content:"\1F4D8  ";font-size:.85em}
+.cal-legend .chapter{--c:#6366f1}

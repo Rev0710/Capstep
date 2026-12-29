@@ -22,6 +22,7 @@ import { buildReport, reportPdf, logCsv, fileName, namesOf } from '../lib/report
 import { record, taskState, listActivity, activityQuery } from '../lib/activity.js';
 import { activityRouter } from './activity.js';
 import { recommendationsRouter } from './recommendations.js';
+import { chaptersRouter } from './chapters.js';
 import { RecSheet, Recommendation } from '../models/index.js';
 import { Activity } from '../models/index.js';
 
@@ -316,6 +317,9 @@ router.post('/:id/tasks', async (req, res) => {
 
 // What happened in the project. The team can undo their own finish or reopen for a few minutes.
 router.use('/:id/activity', activityRouter(open, { afterUndo: async (p, req) => ({ project: await view(p, req.user) }) }));
+
+// Thesis chapters: the team submits, the instructor (or the leader without a section) reviews.
+router.use('/:id/chapters', chaptersRouter(open, (req, p) => (isOwner(p, req.user) ? 'leader' : 'member')));
 
 // Panel recommendations: open to the whole team.
 router.use('/:id/recommendations', recommendationsRouter(open, (req, p) => (isOwner(p, req.user) ? 'leader' : 'member')));

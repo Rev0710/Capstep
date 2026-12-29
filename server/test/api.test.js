@@ -1564,3 +1564,79 @@ test('panel recommendations: any teammate uploads the hard copy and lists items,
   assert.equal(await Recommendation.countDocuments({ project: p._id }), 0);
   assert.equal(await RecSheet.countDocuments({ project: p._id }), 0);
 });
+
+test('chapters: five standard chapters, team submits versions, instructor approves or asks for revisions, leader-only list changes, reminders and report', async () => {
+  const [lead] = await signup('ch.lead@gmail.com', { name: 'Cy Lead' });
+  const [mem] = await signup('ch.mem@gmail.com', { name: 'Mia Member' });
+  const p = (await newProject(lead)).body.project;
+  assert.equal(p.chapters.length, 5);
+  const code = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${code}`);
+  const url = `/projects/${p._id}/chapters`;
+  let r = await mem('GET', url);
+  assert.equal(r.body.chapters[0].title, 'Introduction');
+  assert.equal(r.body.reviewer, 'leader'); // no section yet
+  const ch1 = r.body.chapters[0].id;
+
+  // Only the leader changes the list.
+  assert.equal((await mem('POST', url, { title: 'Appendices' })).status, 403);
+  r = await lead('POST', url, { title: 'Appendices' });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.chapters.length, 6);
+  r = await lead('POST', `${url}/${r.body.chapters[5].id}/move`, { dir: -1 });
+  assert.equal(r.body.chapters[4].title, 'Appendices');
+  assert.equal((await lead('PATCH', `${url}/${ch1}`, { due: '2020-01-01' })).status, 200); // late on purpose
+
+  // A member submits with a real link only.
+  assert.equal((await mem('POST', `${url}/${ch1}/submit`, { link: 'javascript:alert(1)' })).status, 400);
+  r = await mem('POST', `${url}/${ch1}/submit`, { link: 'https://docs.google.com/document/d/abc', note: 'First draft' });
+  assert.equal(r.body.chapters[0].status, 'review');
+  assert.equal(r.body.chapters[0].versions[0].v, 1);
+  assert.equal(r.body.chapters[0].versions[0].by, 'Mia Member');
+  assert.equal((await mem('POST', `${url}/${ch1}/review`, { state: 'approved' })).status, 403);
+
+  // The late chapter shows in the bell for the team.
+  const bell = (await mem('GET', '/notifications')).body.items;
+  assert.ok(bell.some((n) => n.kind === 'chapter' && n.by === 'late' && n.text.startsWith('Introduction|')));
+
+  // Once in a section, the instructor reviews and the leader cannot.
+  const [teacher, tInfo] = await signup('ch.teacher@gmail.com', { name: 'Tia Teacher' });
+  await User.updateOne({ _id: tInfo.body.user.id }, { role: 'instructor' });
+  const sec = (await teacher('POST', '/sections', { name: 'BSIT 4D' })).body.section;
+  await lead('POST', `/projects/${p._id}/section`, { code: sec.code });
+  assert.equal((await lead('POST', `${url}/${ch1}/review`, { state: 'approved' })).status, 403);
+  const staff = `/sections/${sec.id}/projects/${p._id}/chapters`;
+  assert.equal((await teacher('POST', staff, { title: 'Extra' })).status, 403);
+  assert.equal((await teacher('POST', `${staff}/${ch1}/review`, { state: 'revise' })).status, 400); // needs a note
+  r = await teacher('POST', `${staff}/${ch1}/review`, { state: 'revise', note: 'Add the scope and limitations.' });
+  assert.equal(r.body.chapters[0].status, 'revise');
+  assert.ok((await lead('GET', '/notifications')).body.items.some((n) => n.kind === 'chapter' && n.by === 'Tia Teacher'));
+  await lead('POST', `${url}/${ch1}/submit`, { link: 'https://docs.google.com/document/d/abc2' });
+  r = await teacher('POST', `${staff}/${ch1}/review`, { state: 'approved' });
+  assert.equal(r.body.chapters[0].status, 'approved');
+  assert.equal(r.body.chapters[0].versions.length, 2);
+  assert.equal(r.body.counts.approved, 1);
+  assert.equal((await mem('POST', `${url}/${ch1}/submit`, { link: 'https://x.org/doc' })).status, 409);
+  // Approved: the late reminder goes away.
+  assert.ok(!(await mem('GET', '/notifications')).body.items.some((n) => n.kind === 'chapter' && n.by === 'late'));
+
+  // History and report.
+  const hist = (await lead('GET', `/projects/${p._id}/activity?kind=chapters`)).body.items.map((a) => a.text);
+  assert.ok(hist.includes('approved “Introduction”'));
+  assert.ok(hist.some((t) => t.startsWith('submitted “Introduction” for review (version 2)')));
+  const report = (await lead('GET', `/projects/${p._id}/report`)).body;
+  assert.equal(report.chapters[0].status, 'Approved');
+  assert.equal((await lead('GET', `/projects/${p._id}/report.pdf`)).status, 200);
+});
+
+test('chapters: a project made before chapters existed keeps the same chapter ids', async () => {
+  const [lead] = await signup('ch.old@gmail.com', { name: 'Old Lead' });
+  const p = (await newProject(lead)).body.project;
+  await Project.collection.updateOne({ _id: new mongoose.Types.ObjectId(p._id) }, { $unset: { chapters: 1 } });
+  const url = `/projects/${p._id}/chapters`;
+  const first = (await lead('GET', url)).body.chapters;
+  assert.equal(first.length, 5);
+  const again = (await lead('GET', url)).body.chapters;
+  assert.equal(again[0].id, first[0].id);
+  assert.equal((await lead('PATCH', `${url}/${first[0].id}`, { due: '2030-01-10' })).status, 200);
+});

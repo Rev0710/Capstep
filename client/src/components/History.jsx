@@ -5,12 +5,13 @@ import { api, download, today } from '../api.js';
 import Avatar from './Avatar.jsx';
 import { Field, Loading, Problem, useAction } from './ui.jsx';
 
-export const KINDS = [['task', 'Tasks'], ['team', 'Team'], ['defense', 'Defense'], ['files', 'Logs and files']];
+export const KINDS = [['task', 'Tasks'], ['team', 'Team'], ['defense', 'Defense'], ['files', 'Logs and files'], ['chapters', 'Chapters']];
 const ICON = {
   task: 'M20 6 9 17l-5-5',
   team: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
   defense: 'M12 3l9 4-9 4-9-4zM7 9v5c0 1.7 2.2 3 5 3s5-1.3 5-3V9',
   files: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4',
+  chapters: 'M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z',
 };
 const icon = (kind) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICON[kind]} /></svg>;
 

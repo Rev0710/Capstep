@@ -12,9 +12,6 @@ import { Confirm, Logo, useAction } from './ui.jsx';
 import '../pages/Choose.css';
 import './Glass.css';
 
-// Pages that sit on the soft colour backdrop with glass cards.
-const GLASS = /^\/(app\/?$|app\/new\/?$|join(\/|$)|account\/?$|help\/?$)/;
-
 export default function Shell() {
   const { user, install } = useSession();
   const [asking, setAsking] = useState(false);
@@ -82,9 +79,8 @@ export default function Shell() {
       </header>
       <SearchHost />
       <TourHost />
-      {GLASS.test(pathname)
-        ? <div id="content" className="choose glass-page"><div className="choose-blobs" aria-hidden="true"><i /><i /><i /></div><Outlet /></div>
-        : <div id="content"><Outlet /></div>}
+      {/* Every signed-in page sits on the soft colour backdrop with glass cards. */}
+      <div id="content" className="choose glass-page"><div className="choose-blobs" aria-hidden="true"><i /><i /><i /></div><Outlet /></div>
       {asking && <Confirm title="Do you want to log out?" yes="Yes, log out" no="Stay logged in" busy={!!busy} error={error?.message} onYes={() => run()} onClose={() => setAsking(false)}>Your saved work is safe. If you are still typing a note or a log, save it first.</Confirm>}
     </>
   );

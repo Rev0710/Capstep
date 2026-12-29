@@ -74,6 +74,8 @@ const projectTask = new Schema({
   // The leader can give each task to one person, with a due date (YYYY-MM-DD).
   assignee: { type: Schema.Types.ObjectId, ref: 'User' },
   dueDate: { type: String, default: '' },
+  // Optional first day of work, for the timeline. Empty means the task only has a due date.
+  startDate: { type: String, default: '' },
   // Goes up with every change, so teammates cannot overwrite each other by accident.
   rev: { type: Number, default: 0 },
   // What the AI guide said, and whether the student counted the task anyway.

@@ -1064,3 +1064,31 @@ test('session check: visitors get no error, logged-in people get their account',
   await c('POST', '/auth/logout');
   assert.deepEqual((await c('GET', '/auth/session')).body, { user: null });
 });
+
+test('timeline: tasks get an optional start date that must not be after the due date', async () => {
+  const [lead] = await signup('time.lead@gmail.com', { name: 'Tia Lead' });
+  const [mem] = await signup('time.mem@gmail.com');
+  const p = (await newProject(lead)).body.project;
+  const joinCode = (await lead('POST', `/projects/${p._id}/code`, { on: true })).body.project.joinCode;
+  await mem('POST', `/projects/join/${joinCode}`);
+  const memberId = (await mem('GET', '/auth/me')).body.user.id;
+  const t = p.tasks[0];
+  const url = `/projects/${p._id}/tasks/${t._id}/assign`;
+  const leadId = (await lead('GET', '/auth/me')).body.user.id;
+
+  const bad = await lead('PATCH', url, { assignee: memberId, startDate: '2030-03-10', dueDate: '2030-03-05' });
+  assert.equal(bad.status, 400);
+  assert.ok(bad.body.fields.startDate);
+  const ok = await lead('PATCH', url, { assignee: memberId, startDate: '2030-03-01', dueDate: '2030-03-05' });
+  let task = ok.body.project.tasks.find((x) => x._id === t._id);
+  assert.deepEqual([task.startDate, task.dueDate], ['2030-03-01', '2030-03-05']);
+  // Older screens send no start date: it is kept.
+  task = (await lead('PATCH', url, { assignee: memberId, dueDate: '2030-03-08' })).body.project.tasks.find((x) => x._id === t._id);
+  assert.deepEqual([task.startDate, task.dueDate], ['2030-03-01', '2030-03-08']);
+  assert.equal((await mem('PATCH', url, { assignee: memberId, startDate: '', dueDate: '2030-03-09' })).status, 403, 'leader only');
+  // The leader can schedule a task for themself, which a solo student needs for the timeline.
+  task = (await lead('PATCH', url, { assignee: leadId, startDate: '', dueDate: '2030-03-09' })).body.project.tasks.find((x) => x._id === t._id);
+  assert.deepEqual([task.assignee, task.startDate], [leadId, '']);
+  task = (await lead('PATCH', url, { assignee: '', dueDate: '' })).body.project.tasks.find((x) => x._id === t._id);
+  assert.deepEqual([task.assignee ?? '', task.startDate, task.dueDate], ['', '', '']);
+});

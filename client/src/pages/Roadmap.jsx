@@ -77,24 +77,26 @@ function Assigned({ t, me }) {
 function AssignBox({ t, project, setProject }) {
   const [who, setWho] = useState(t.assignee || '');
   const [date, setDate] = useState(t.dueDate || '');
+  const [start, setStart] = useState(t.startDate || '');
   const [note, setNote] = useState('');
   const { run, busy, error } = useAction(async (body) => {
     setNote('');
     setProject((await api.patch(`/projects/${project._id}/tasks/${t._id}/assign`, body)).project);
     setNote(body.assignee ? 'Assigned. They will see it on their roadmap and dashboard.' : 'No one is assigned now.');
-    if (!body.assignee) { setWho(''); setDate(''); }
+    if (!body.assignee) { setWho(''); setDate(''); setStart(''); }
   });
-  const changed = who !== (t.assignee || '') || date !== (t.dueDate || '');
+  const changed = who !== (t.assignee || '') || date !== (t.dueDate || '') || start !== (t.startDate || '');
   return (
     <div className="assign-box">
       <p className="label">Assign this task (leader only)</p>
       <div className="assign-row">
         <label><span>Who will do it</span><select value={who} onChange={(e) => setWho(e.target.value)}><option value="">Choose a teammate</option>{project.people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.teamRole ? ` (${p.teamRole})` : ''}</option>)}</select></label>
+        <label><span>Start date (optional)</span><input type="date" max={date || undefined} value={start} onChange={(e) => setStart(e.target.value)} /></label>
         <label><span>Due date</span><input type="date" min={t.dueDate && t.dueDate < today() ? t.dueDate : today()} value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <button className="btn small" disabled={!!busy || !changed || !who || !date} onClick={() => run({ assignee: who, dueDate: date })}>{busy ? 'Saving…' : t.assignee ? 'Update' : 'Assign'}</button>
-        {t.assignee && <button className="link" disabled={!!busy} onClick={() => run({ assignee: '', dueDate: '' })}>Unassign</button>}
+        <button className="btn small" disabled={!!busy || !changed || !who || !date} onClick={() => run({ assignee: who, dueDate: date, startDate: start })}>{busy ? 'Saving…' : t.assignee ? 'Update' : 'Assign'}</button>
+        {t.assignee && <button className="link" disabled={!!busy} onClick={() => run({ assignee: '', dueDate: '', startDate: '' })}>Unassign</button>}
       </div>
-      <Problem>{error?.fields?.assignee || error?.fields?.dueDate || error?.message}</Problem>
+      <Problem>{error?.fields?.assignee || error?.fields?.startDate || error?.fields?.dueDate || error?.message}</Problem>
       <p role="status" className="hint">{note}</p>
     </div>
   );
@@ -138,7 +140,7 @@ function TaskBody({ t, phase, project, setProject, reload }) {
         <button className="link danger-link" disabled={!!remove.busy} onClick={() => ask(`Delete “${t.title}”? Its notes, screenshots and comments are deleted too. You cannot undo this.`, { yes: 'Delete task', danger: true }).then((ok) => ok && remove.run())}>{remove.busy ? 'Deleting…' : 'Delete task'}</button>
         <Problem>{remove.error?.message}</Problem>
       </div>}
-      {project.me.role === 'owner' && project.people.length > 1 && <AssignBox key={`${t.assignee}-${t.dueDate}`} {...{ t, project, setProject }} />}
+      {project.me.role === 'owner' && project.people.length > 1 && <AssignBox key={`${t.assignee}-${t.dueDate}-${t.startDate}`} {...{ t, project, setProject }} />}
       {project.me.role !== 'owner' && t.assignee && <p className="assign-note"><b>Assigned to {t.assignee === project.me.id ? 'you' : t.assigneeName}</b>, due {niceDate(t.dueDate)}.{due(t).late && t.status !== 'done' ? ' This is late. You can still finish it.' : ''}</p>}
       {!locked && <>
         <Field label="What did you do?" area maxLength="2000" value={note} onChange={(e) => setNote(e.target.value)} hint="Use your own words. This appears on your panel report." error={error?.fields?.note} />

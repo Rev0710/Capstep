@@ -216,7 +216,7 @@ router.post('/:id/tasks/:taskId/comments', async (req, res) => {
 /* ---------- Team roles and assigned tasks (leader only) ---------- */
 // Tasks of someone who left go back to the leader to give to another person.
 export function unassign(project, userId) {
-  for (const t of project.tasks) if (String(t.assignee) === String(userId)) { t.assignee = undefined; t.dueDate = ''; }
+  for (const t of project.tasks) if (String(t.assignee) === String(userId)) { t.assignee = undefined; t.dueDate = ''; t.startDate = ''; }
 }
 const inTeam = (project, id) => String(project.owner) === id || project.members.some((m) => String(m.user) === id);
 
@@ -235,17 +235,22 @@ router.patch('/:id/people/:userId', async (req, res) => {
 router.patch('/:id/tasks/:taskId/assign', async (req, res) => {
   const project = await openAsOwner(req);
   const task = findTask(project, req.params.taskId);
-  const data = parse(z.object({ assignee: z.string().max(40), dueDate: optionalDay }), req.body);
+  // startDate is left out by older screens; then the old start date stays.
+  const data = parse(z.object({ assignee: z.string().max(40), dueDate: optionalDay, startDate: optionalDay.optional() }), req.body);
   const before = `${task.assignee || ''}|${task.dueDate}`;
   if (!data.assignee) {
     if (data.dueDate) throw new HttpError(400, 'Choose who will do it first.', { assignee: 'Choose who will do it first.' });
     task.assignee = undefined;
     task.dueDate = '';
+    task.startDate = '';
   } else {
     if (!mongoose.isValidObjectId(data.assignee) || !inTeam(project, data.assignee)) throw new HttpError(400, 'Choose someone from your team.', { assignee: 'Choose someone from your team.' });
     if (!data.dueDate) throw new HttpError(400, 'Choose a due date.', { dueDate: 'Choose a due date.' });
+    const start = data.startDate ?? task.startDate ?? '';
+    if (start && start > data.dueDate) throw new HttpError(400, 'The start date must be on or before the due date.', { startDate: 'The start date must be on or before the due date.' });
     task.assignee = data.assignee;
     task.dueDate = data.dueDate;
+    task.startDate = start;
   }
   await project.save();
   if (before !== `${task.assignee || ''}|${task.dueDate}`) await noticeAssigned(project, task, req.user);

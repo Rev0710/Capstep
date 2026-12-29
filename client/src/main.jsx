@@ -7,6 +7,9 @@ import App from './App.jsx';
 import { SessionProvider } from './session.jsx';
 import { startMotion } from './motion.js';
 import { startMonitor } from './monitor.js';
+import { startTheme } from './theme.js';
+
+startTheme();
 
 startMonitor();
 

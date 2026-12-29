@@ -322,7 +322,7 @@ router.post('/delete', requireUser, byUser, async (req, res) => {
       project.adviserToken = ''; // the new leader decides whether to share a new link
     }
     project.members = others;
-    for (const t of project.tasks) if (String(t.assignee) === String(owner)) { t.assignee = undefined; t.dueDate = ''; }
+    for (const t of project.tasks) if (String(t.assignee) === String(owner)) { t.assignee = undefined; t.dueDate = ''; t.startDate = ''; }
     await project.save();
   }
   // Their chat messages and chat pictures go too.

@@ -15,6 +15,7 @@ const Project = lazy(() => import('./pages/Project.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Roadmap = lazy(() => import('./pages/Roadmap.jsx'));
 const Calendar = lazy(() => import('./pages/Calendar.jsx'));
+const Timeline = lazy(() => import('./pages/Timeline.jsx'));
 const Chat = lazy(() => import('./pages/Chat.jsx'));
 const Daily = lazy(() => import('./pages/Daily.jsx'));
 const Tools = lazy(() => import('./pages/Tools.jsx'));
@@ -71,6 +72,7 @@ export default function App() {
               <Route index element={<Dashboard />} />
               <Route path="roadmap" element={<Roadmap />} />
               <Route path="chat" element={<Chat />} />
+              <Route path="timeline" element={<Timeline />} />
               <Route path="calendar" element={<Calendar />} />
               <Route path="daily" element={<Daily />} />
               <Route path="tools" element={<Tools />} />

@@ -1,0 +1,103 @@
+/* ---------- Home page: frosted glass over a soft colour wash, in light and dark ---------- */
+.landing.glassy{
+  --auth-bg:#e8f0fc;--glass:rgb(255 255 255/.5);--glass-strong:rgb(255 255 255/.66);--glass-edge:rgb(255 255 255/.8);--glass-inner:rgb(255 255 255/.35);
+  --glass-shadow:0 30px 80px -36px rgb(22 54 110/.4),0 2px 6px rgb(22 54 110/.05);
+  --b1:#5b9dff;--b2:#7cd4fb;--b3:#a9b6ff;--b4:#9cc8ff;--blob-o:.55;
+  --accent-a:#2f7bf0;--accent-b:#1450c2;--ease-glass:cubic-bezier(.22,1,.36,1);
+  position:relative;isolation:isolate;background:var(--auth-bg);color:var(--navy);overflow-x:clip;
+}
+[data-theme=dark] .landing.glassy{
+  --auth-bg:#050a14;--glass:rgb(14 22 38/.55);--glass-strong:rgb(18 28 48/.7);--glass-edge:rgb(255 255 255/.09);--glass-inner:rgb(255 255 255/.04);
+  --glass-shadow:0 40px 100px -40px rgb(0 0 0/.8);
+  --b1:#1d4ed8;--b2:#0e7cc4;--b3:#3b2fb0;--b4:#0b3a8a;--blob-o:.5;
+  --accent-a:#2563eb;--accent-b:#0f3a99;
+}
+.glassy .glass-blobs{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.glassy .glass-blobs i{position:absolute;border-radius:50%;filter:blur(80px);opacity:var(--blob-o);will-change:transform}
+.glassy .glass-blobs i:nth-child(1){width:48vmax;height:48vmax;background:var(--b1);top:-20vmax;right:-14vmax;animation:glass-a 24s ease-in-out infinite alternate}
+.glassy .glass-blobs i:nth-child(2){width:40vmax;height:40vmax;background:var(--b2);bottom:-20vmax;left:-14vmax;animation:glass-b 28s ease-in-out infinite alternate}
+.glassy .glass-blobs i:nth-child(3){width:30vmax;height:30vmax;background:var(--b3);top:35%;left:30%;animation:glass-c 32s ease-in-out infinite alternate}
+@keyframes glass-a{to{transform:translate(-12vmax,14vmax) scale(1.1)}}
+@keyframes glass-b{to{transform:translate(14vmax,-10vmax) scale(1.15)}}
+@keyframes glass-c{to{transform:translate(10vmax,-8vmax) scale(.85)}}
+
+/* Shared glass surface */
+.glassy .glass{background:linear-gradient(135deg,var(--glass-inner),transparent 45%),var(--glass);border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow),inset 0 1px 0 rgb(255 255 255/.22);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%)}
+
+/* Top bar: a floating glass strip */
+.landing.glassy .top{position:sticky;top:10px;z-index:20;margin:10px var(--pad) 0;padding:10px 14px 10px 18px;border-radius:18px;color:var(--navy);background:var(--glass);border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%)}
+.landing.glassy .top>a .logo svg path:last-child{fill:var(--navy)}
+.landing.glassy .top nav a:not(.btn){color:var(--navy)}
+.landing.glassy .top nav a:not(.btn):hover{color:var(--brand)}
+
+/* Hero */
+.landing.glassy .hero{background:none;color:var(--navy);border:0}
+.landing.glassy .hero h1{background:linear-gradient(120deg,var(--navy) 30%,var(--brand));-webkit-background-clip:text;background-clip:text;color:transparent}
+.landing.glassy .hero p{color:var(--soft)}
+.landing.glassy .hero .btn{background:linear-gradient(150deg,var(--accent-a),var(--accent-b));border-color:transparent;color:#fff;box-shadow:0 14px 30px -14px rgb(20 80 194/.7)}
+.landing.glassy .hero .btn.line{background:var(--glass);color:var(--navy);border:1px solid var(--glass-edge);box-shadow:none;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+@media(hover:hover){
+  .landing.glassy .hero .btn:hover,.landing.glassy footer .btn:hover{background:linear-gradient(150deg,var(--accent-b),var(--accent-b))!important;color:#fff!important;border-color:transparent!important;transform:translateY(-1px)}
+  .landing.glassy .hero .btn.line:hover{background:var(--glass-strong)!important;color:var(--navy)!important;border-color:var(--glass-edge)!important}
+}
+
+/* The example project card tilts toward you on hover */
+.landing.glassy .sample{color:var(--navy);border-radius:24px;--ring-rest:rgb(var(--ink)/.12);transform:perspective(1000px) rotateY(-7deg) rotateX(3deg);transition:transform .6s var(--ease-glass),box-shadow .6s var(--ease-glass)}
+.landing.glassy .sample:hover{transform:perspective(1000px) rotateY(0) rotateX(0) translateY(-4px)}
+.landing.glassy .sample li{border-radius:12px}
+.landing.glassy .sample .now{background:linear-gradient(150deg,var(--accent-a),var(--accent-b));color:#fff}
+.landing.glassy .sample .now svg circle{stroke:#fff}
+
+/* "A guide, not a shortcut" as a glass strip */
+.landing.glassy .band{background:none;margin:0 var(--pad);padding:clamp(28px,4vw,52px)!important;border-radius:28px}
+.landing.glassy .band p{color:var(--soft)}
+
+/* How it works: numbered steps joined by a glass line, each step on a light glass card */
+.landing.glassy .how{background:none}
+.landing.glassy .how ol{gap:16px}
+.landing.glassy .how li{padding:22px 22px 24px;border-radius:22px;background:var(--glass);border:1px solid var(--glass-edge);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);transition:transform .4s var(--ease-glass),box-shadow .4s var(--ease-glass)}
+.landing.glassy .how li::before{background:linear-gradient(150deg,var(--accent-a),var(--accent-b));color:#fff;border:0;box-shadow:0 10px 24px -10px rgb(20 80 194/.7)}
+.landing.glassy .how li:not(:last-child)::after{display:none}
+.landing.glassy .how li p{color:var(--soft)}
+@media(hover:hover){.landing.glassy .how li:hover{transform:translateY(-4px);box-shadow:var(--glass-shadow)}}
+
+/* Report pitch */
+.landing.glassy .panel-pitch{background:none}
+.landing.glassy .panel-pitch p{color:var(--soft)}
+.landing.glassy .paper{border:1px solid var(--glass-edge);border-radius:20px;background:var(--glass-strong);box-shadow:var(--glass-shadow);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.landing.glassy .paper-head{background:linear-gradient(150deg,var(--accent-a),var(--accent-b));color:#fff}
+.landing.glassy .paper-head .logo svg path:last-child{fill:#fff}
+.landing.glassy .paper-head b,.landing.glassy .paper-head .logo{color:#fff}
+
+/* Footer as a glass card */
+.landing.glassy footer{background:none;color:var(--navy);margin:0 var(--pad) max(20px,env(safe-area-inset-bottom));padding:clamp(28px,4vw,52px);border-radius:28px;border:1px solid var(--glass-edge);background:var(--glass);box-shadow:var(--glass-shadow);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%)}
+.landing.glassy footer .logo svg path:last-child{fill:var(--navy)}
+.landing.glassy footer .btn{background:linear-gradient(150deg,var(--accent-a),var(--accent-b));border-color:transparent;color:#fff}
+.landing.glassy footer a:not(.btn){color:var(--navy)}
+
+/* Sections rise in as they scroll into view */
+.glassy .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s var(--ease-glass),transform .7s var(--ease-glass)}
+.glassy .reveal.in{opacity:1;transform:none}
+
+@media(max-width:860px){
+  .landing.glassy .sample{transform:none}
+  .landing.glassy .how ol{gap:12px}
+  .landing.glassy .how li{padding:20px 20px 20px 84px}
+  .landing.glassy .how li::before{left:18px;top:18px}
+  .landing.glassy .top{top:8px;margin-top:8px}
+}
+/* Phones: the home page has no menu button, so keep Log in and Sign up in the bar */
+@media(max-width:720px){
+  .landing.glassy .top nav{position:static;transform:none;visibility:visible;width:auto;height:auto;flex-direction:row;align-items:center;gap:14px;padding:0;background:none;box-shadow:none;border:0;overflow:visible;color:var(--navy)}
+  .landing.glassy .top nav a:not(.btn){color:var(--navy);padding:0;min-height:44px;display:inline-flex;align-items:center;border:0;background:none}
+  .landing.glassy .top{background:var(--glass)}
+  .landing.glassy .top nav .btn{white-space:nowrap}
+}
+@media(prefers-reduced-motion:reduce){
+  .glassy .glass-blobs i{animation:none}
+  .glassy .reveal{opacity:1;transform:none;transition:none}
+  .landing.glassy .sample,.landing.glassy .sample:hover{transform:none;transition:none}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .landing.glassy .top,.landing.glassy .glass,.landing.glassy .how li,.landing.glassy footer{background:var(--card)}
+}

@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { Field, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
-import { Backdrop } from './NewProject.jsx';
-import './Choose.css';
 
 export default function Join() {
   useTitle('Join a team');
@@ -25,7 +23,6 @@ export default function Join() {
   // A shared link looks up the project right away, but never joins by itself.
   useEffect(() => { if (fromLink) run('find', fromLink); }, [fromLink]);
   return (
-    <div className="choose"><Backdrop />
     <main className="page narrow choose-step">
       <h1>Join a team</h1>
       <p className="choose-lead">Type the join code your project owner shared. Clicked here by mistake? You can go back and choose what to create.</p>
@@ -41,6 +38,5 @@ export default function Join() {
         </form>
       )}
     </main>
-    </div>
   );
 }

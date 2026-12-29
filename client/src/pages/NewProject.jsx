@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { Field, Guide, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
-import './Choose.css';
 
 // Simple line icons for each choice (24px grid, stroke only).
 const ICONS = {
@@ -32,9 +31,6 @@ const Option = ({ name, checked, onPick, title, icon, children }) => (
   </label>
 );
 
-// The glass backdrop shared by the new-project questions and the Join page.
-export const Backdrop = () => <div className="choose-blobs" aria-hidden="true"><i /><i /><i /></div>;
-
 export default function NewProject() {
   useTitle('New project');
   const go = useNavigate();
@@ -53,7 +49,7 @@ export default function NewProject() {
     const r = await api.post('/projects', { ...f, installable: Boolean(f.installable), team: f.team.split(/[,\n]/).map((s) => s.trim()).filter(Boolean) });
     go(`/app/p/${r.project._id}`, { replace: true });
   });
-  if (!info) return <div className="choose"><Backdrop /><main className="page narrow"><Problem onRetry={load}>{loadError}</Problem>{!loadError && <Loading />}</main></div>;
+  if (!info) return <main className="page narrow"><Problem onRetry={load}>{loadError}</Problem>{!loadError && <Loading />}</main>;
 
   const picked = info.types.find((t) => t.type === f.type);
   const steps = ['type', ...(picked?.installQuestion ? ['install'] : []), 'method', 'details'];
@@ -63,7 +59,6 @@ export default function NewProject() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   return (
-    <div className="choose"><Backdrop />
     <main className="page narrow">
       <div className="choose-progress">
         <p className="count" aria-live="polite">Question {step + 1} of {steps.length}</p>
@@ -101,6 +96,5 @@ export default function NewProject() {
         <div className="row actions choose-actions">{step > 0 && <button type="button" className="btn line" onClick={() => move(-1)}>Back</button>}<button className="btn" disabled={!ready || !!busy}>{now === 'details' ? (busy ? 'Preparing…' : 'Create my roadmap') : 'Continue'}</button>{step === 0 && <Link className="btn line" to="/join" state={{ fromNew: true, draft: f }}>Skip, I'm joining a team</Link>}</div>
       </form>
     </main>
-    </div>
   );
 }

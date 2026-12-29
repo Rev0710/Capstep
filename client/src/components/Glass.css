@@ -1,0 +1,43 @@
+/* ---------- Signed-in app: frosted top bar, and glass cards on My projects, Account, Help,
+   New project and Join. The colour backdrop and shared glass tokens live in pages/Choose.css (.choose). ---------- */
+
+/* Frosted top bar on every signed-in page (wider screens only: on phones a blur would trap the fixed drawer) */
+@media(min-width:721px){
+  .app-top{background:rgb(255 255 255/.55);border-bottom-color:rgb(255 255 255/.7);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);box-shadow:0 10px 30px -24px rgb(22 54 110/.5)}
+  [data-theme=dark] .app-top{background:rgb(11 17 28/.55);border-bottom-color:rgb(255 255 255/.07);box-shadow:0 10px 30px -24px rgb(0 0 0/.9)}
+  .app-top .search-field,.app-top .bell-button,.app-top .profile-button{background:rgb(255 255 255/.45);border-color:rgb(255 255 255/.7)}
+  [data-theme=dark] .app-top .search-field,[data-theme=dark] .app-top .bell-button,[data-theme=dark] .app-top .profile-button{background:rgb(255 255 255/.04);border-color:rgb(255 255 255/.08)}
+}
+
+/* Shared glass surface for the glass pages */
+.glass-page :is(.panel,.project-card,.empty,.tip,.notice,.empty-soft,.admin-reply,.theme-switch){
+  background:var(--glass);border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%)
+}
+.glass-page .panel,.glass-page .project-card{border-radius:20px}
+.glass-page .eyebrow{color:var(--accent-a)}
+[data-theme=dark] .glass-page .eyebrow{color:#6ea8ff}
+.glass-page .chip,.glass-page .pill{background:var(--glass-strong);border-color:var(--glass-edge)}
+.glass-page .field :is(input,textarea,select){background:var(--glass-strong);border-color:var(--glass-edge)}
+
+/* My projects: cards lift and glow; the add card fills blue on hover */
+.glass-page .project-card{transition:transform .3s var(--ease-glass),box-shadow .3s var(--ease-glass),border-color .2s}
+.glass-page .project-top .ring{--ring-rest:rgb(var(--ink)/.1)}
+.glass-page .project-foot{border-top-color:var(--glass-edge)}
+.glass-page .add-card a{border:1.5px dashed rgb(47 123 240/.35);border-radius:20px;background:rgb(255 255 255/.22);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transition:transform .3s var(--ease-glass),border-color .2s,background .2s}
+[data-theme=dark] .glass-page .add-card a{background:rgb(255 255 255/.03)}
+.glass-page .plus{background:linear-gradient(150deg,var(--accent-a),var(--accent-b));color:#fff;box-shadow:0 12px 26px -12px rgb(20 80 194/.8);transition:transform .3s var(--ease-glass)}
+@media(hover:hover){
+  .glass-page .project-card:hover{transform:translateY(-4px);border-color:rgb(47 123 240/.45);box-shadow:0 0 0 3px rgb(47 123 240/.14),0 26px 60px -30px rgb(20 80 194/.55)}
+  .glass-page .add-card a:hover{transform:translateY(-4px);border-color:var(--accent-a);background:var(--glass-strong)}
+  .glass-page .add-card a:hover .plus{transform:scale(1.08) rotate(90deg)}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .glass-page .project-card,.glass-page .add-card a,.glass-page .plus{transition:none}
+  .glass-page .project-card:hover,.glass-page .add-card a:hover{transform:none}
+  .glass-page .add-card a:hover .plus{transform:none}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .glass-page :is(.panel,.project-card,.empty,.tip,.notice){background:var(--card)}
+}

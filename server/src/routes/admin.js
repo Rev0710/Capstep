@@ -2,13 +2,16 @@ import { Router } from 'express';
 import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { User, Project, Log, Template, AiUsage, IssueReport, AdminLog } from '../models/index.js';
+import { User, Project, Log, Template, AiUsage, IssueReport, AdminLog, Section, Announcement, PushSub } from '../models/index.js';
 import { audit } from '../lib/audit.js';
 import { avatarUrl } from '../lib/auth.js';
 import { showReport } from './reports.js';
 import { reportStatuses } from '../data/issues.js';
 import { HttpError, parse, checkId } from '../lib/http.js';
 import { getProgress } from '../lib/progress.js';
+import { adminMetrics, BANDS, PROJECT_FIELDS, lateCount, manilaDay, toCsv } from '../lib/metrics.js';
+import { defenseBrief } from '../lib/defense.js';
+import { push, quietNow } from '../lib/push.js';
 
 const router = Router();
 const today = () => new Date().toISOString().slice(0, 10);
@@ -23,6 +26,116 @@ router.get('/overview', async (req, res) => {
     openReports: await IssueReport.countDocuments({ status: { $ne: 'resolved' } }),
     rows,
   });
+});
+
+router.get('/metrics', async (req, res) => res.json(await adminMetrics()));
+// The small counts on the console's side menu.
+router.get('/badges', async (req, res) => {
+  const [reports, passwords] = await Promise.all([IssueReport.countDocuments({ status: 'open' }), User.countDocuments({ resetRequestedAt: { $ne: null } })]);
+  res.json({ reports, passwords });
+});
+
+/* ---------- Every project ---------- */
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+async function projectRows(query) {
+  const q = escapeRegex(String(query.q || '').trim().slice(0, 80));
+  const filter = {};
+  if (query.type) filter.type = String(query.type).slice(0, 40);
+  if (query.section === 'none') filter.section = { $exists: false };
+  else if (query.section) filter.section = checkId(String(query.section));
+  const projects = await Project.find(filter).select(PROJECT_FIELDS).sort('-updatedAt').populate('owner', 'name email').lean();
+  const sections = new Map((await Section.find({ _id: { $in: projects.map((p) => p.section).filter(Boolean) } }).select('name').lean()).map((s) => [String(s._id), s.name]));
+  const today = manilaDay();
+  const band = BANDS.find((b) => b.key === query.progress);
+  const re = q ? new RegExp(q, 'i') : null;
+  return projects.map((p) => ({
+    id: p._id, title: p.title, type: p.type, typeTitle: p.typeTitle || p.type,
+    leader: p.owner?.name || 'Deleted user', email: p.owner?.email || '', people: (p.members?.length || 0) + 1,
+    section: p.section ? sections.get(String(p.section)) || '' : '', percent: getProgress(p).percent, late: lateCount(p, today),
+    preOralDate: p.preOralDate || '', defenseDate: p.defense?.date || '', createdAt: p.createdAt, updatedAt: p.updatedAt,
+  })).filter((r) => (!re || re.test(r.title) || re.test(r.leader) || re.test(r.email)) && (!band || band.test(r.percent)) && (query.late !== '1' || r.late > 0));
+}
+router.get('/projects', async (req, res) => {
+  const rows = await projectRows(req.query);
+  const [types, sections] = await Promise.all([Template.find().select('type title').sort('order').lean(), Section.find().select('name').sort('name').lean()]);
+  res.json({ rows: rows.slice(0, 300), total: rows.length, types: types.map((t) => ({ key: t.type, title: t.title || t.type })), sections: sections.map((s) => ({ id: s._id, name: s.name })), bands: BANDS.map(({ key, label }) => ({ key, label })) });
+});
+
+// A short summary: names, numbers and dates. Task titles, logs and proof stay private to the team.
+router.get('/projects/:id', async (req, res) => {
+  const p = await Project.findById(checkId(req.params.id)).populate('owner', 'name email').populate('members.user', 'name email');
+  if (!p) throw new HttpError(404, 'We could not find that project.');
+  const [section, logs, lastLog] = await Promise.all([
+    p.section ? Section.findById(p.section).populate('instructor', 'name').lean() : null,
+    Log.countDocuments({ project: p._id }),
+    Log.findOne({ project: p._id }).sort('-createdAt').select('createdAt').lean(),
+  ]);
+  const progress = getProgress(p);
+  const today = manilaDay();
+  res.json({
+    project: {
+      id: p._id, title: p.title, typeTitle: p.typeTitle || p.type, method: p.method, school: p.school, adviser: p.adviser,
+      createdAt: p.createdAt, updatedAt: p.updatedAt, preOralDate: p.preOralDate,
+      leader: { name: p.owner?.name || 'Deleted user', email: p.owner?.email || '', role: p.ownerRole },
+      members: p.members.map((m) => ({ name: m.user?.name || 'Deleted user', email: m.user?.email || '', role: m.role, joinedAt: m.joinedAt })),
+      section: section ? { id: section._id, name: section.name, instructor: section.instructor?.name || '' } : null,
+      percent: progress.percent,
+      phases: progress.phases.map((ph) => ({ title: ph.title, done: ph.done, total: ph.total, percent: ph.percent })),
+      tasks: { total: p.tasks.length, done: p.tasks.filter((t) => t.status === 'done').length, late: lateCount(p, today), needsFix: p.tasks.filter((t) => t.status === 'needs_fix').length },
+      logs, lastLog: lastLog?.createdAt || null,
+      defense: defenseBrief(p),
+    },
+  });
+});
+
+/* ---------- Spreadsheets ---------- */
+const sendCsv = (res, name, csv) => {
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}-${manilaDay()}.csv"`);
+  res.send(csv);
+};
+const day = (d) => (d ? manilaDay(d) : '');
+router.get('/export/users.csv', async (req, res) => {
+  const users = await User.find().sort('-createdAt').lean();
+  await audit(req, 'Downloaded the user list', `${users.length} users`);
+  sendCsv(res, 'capstep-users', toCsv(['Name', 'Email', 'Role', 'Status', 'Email confirmed', 'Two-step login', 'Joined', 'Last seen'], users.map((u) => [u.name, u.email, u.role === 'user' ? 'student' : u.role, u.active ? 'active' : 'turned off', u.emailVerified === false ? 'no' : 'yes', u.twoFactorOn ? 'on' : 'off', day(u.createdAt), day(u.lastSeenAt)])));
+});
+router.get('/export/projects.csv', async (req, res) => {
+  const rows = await projectRows(req.query);
+  await audit(req, 'Downloaded the project list', `${rows.length} projects`);
+  sendCsv(res, 'capstep-projects', toCsv(['Project', 'Type', 'Leader', 'Leader email', 'People', 'Section', 'Progress %', 'Late tasks', 'Pre-oral', 'Defense', 'Created', 'Last change'], rows.map((r) => [r.title, r.typeTitle, r.leader, r.email, r.people, r.section, r.percent, r.late, r.preOralDate, r.defenseDate, day(r.createdAt), day(r.updatedAt)])));
+});
+
+/* ---------- Announcements ---------- */
+const AUDIENCE = { all: 'Everyone', user: 'Students', instructor: 'Instructors' };
+const showAnnouncement = (a) => ({ id: a._id, title: a.title, body: a.body, audience: a.audience, audienceLabel: AUDIENCE[a.audience], by: a.by, pushed: a.pushed, at: a.createdAt });
+router.get('/announcements', async (req, res) => {
+  res.json({ announcements: (await Announcement.find().sort('-createdAt').limit(50).lean()).map(showAnnouncement) });
+});
+router.post('/announcements', async (req, res) => {
+  const data = parse(z.object({
+    title: z.string('Type a title.').trim().min(3, 'Type a title of at least 3 letters.').max(120, 'Use a shorter title, at most 120 letters.'),
+    body: z.string().trim().max(1000, 'The message is too long. Use at most 1000 characters.').default(''),
+    audience: z.enum(['all', 'user', 'instructor'], 'Choose who should see it.'),
+    push: z.boolean().default(false),
+  }), req.body);
+  const a = await Announcement.create({ title: data.title, body: data.body, audience: data.audience, by: req.user.name });
+  let quiet = false;
+  if (data.push) {
+    quiet = quietNow();
+    let ids = await PushSub.distinct('user');
+    if (data.audience !== 'all') ids = (await User.find({ _id: { $in: ids }, role: data.audience, active: true }).select('_id').lean()).map((u) => u._id);
+    a.pushed = await push(ids, { title: data.title, body: data.body || 'A new announcement from Capstep.', url: '/app', tag: `announcement-${a._id}` });
+    await a.save();
+  }
+  await audit(req, 'Posted an announcement', data.title, `to ${AUDIENCE[data.audience].toLowerCase()}${data.push ? `, push alerts sent: ${a.pushed}` : ''}`);
+  res.status(201).json({ announcement: showAnnouncement(a), quiet });
+});
+router.delete('/announcements/:id', async (req, res) => {
+  const a = await Announcement.findByIdAndDelete(checkId(req.params.id));
+  if (!a) throw new HttpError(404, 'We could not find that announcement.');
+  await audit(req, 'Removed an announcement', a.title);
+  res.json({ ok: true });
 });
 
 /* ---------- Technical reports ---------- */

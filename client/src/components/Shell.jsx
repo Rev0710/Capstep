@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import ProjectNav from './ProjectNav.jsx';
 import Avatar from './Avatar.jsx';
 import Bell from './Bell.jsx';
+import SearchHost, { SearchButton, clearRecent } from './Search.jsx';
 import { useSession } from '../session.jsx';
 import { api } from '../api.js';
 import { Confirm, Logo, useAction } from './ui.jsx';
@@ -13,6 +14,7 @@ export default function Shell() {
   const { run, busy, error, setError } = useAction(async () => {
     // This device stops getting the alerts of the person who logs out.
     await import('../push.js').then((m) => m.turnOff()).catch(() => {});
+    clearRecent(); // the next person on this device should not see what you opened
     await api.post('/auth/logout');
     location.assign('/');
   });
@@ -58,14 +60,15 @@ export default function Shell() {
           {inProject && <div className="drawer-project"><p className="side-label">This project</p><ProjectNav id={inProject} /><p className="side-label">Account</p></div>}
           <NavLink to="/app" end>Projects</NavLink>
           {(user.role === 'instructor' || user.role === 'admin') && <NavLink to="/sections">Sections</NavLink>}
-          {user.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
+          {user.role === 'admin' && <Link to="/admin">Admin console</Link>}
           <NavLink to="/help" aria-label={unread ? `Help, ${unread} new ${unread === 1 ? 'answer' : 'answers'}` : undefined}>Help{unread > 0 && <span className="dot-badge" aria-hidden="true">{unread}</span>}</NavLink>
           <NavLink to="/account" className="account-link"><Avatar name={user.name} src={user.avatar} className="tiny" />Account</NavLink>
           {install && <button onClick={install}>Install app</button>}
           <button onClick={() => { setError(null); setAsking(true); }}>Log out</button>
         </nav>
-        <Bell />
+        <div className="top-actions"><SearchButton /><Bell /></div>
       </header>
+      <SearchHost />
       <div id="content"><Outlet /></div>
       {asking && <Confirm title="Do you want to log out?" yes="Yes, log out" no="Stay logged in" busy={!!busy} error={error?.message} onYes={() => run()} onClose={() => setAsking(false)}>Your saved work is safe. If you are still typing a note or a log, save it first.</Confirm>}
     </>

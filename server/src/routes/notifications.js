@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import { Project, Notice, ChatSeen, Message, PushSub } from '../models/index.js';
+import { Project, Notice, ChatSeen, Message, PushSub, Announcement, User } from '../models/index.js';
 import { checkId } from '../lib/http.js';
 import { namesOf } from '../lib/report.js';
 import { push, pushLater, quietNow } from '../lib/push.js';
@@ -127,12 +127,21 @@ router.get('/', async (req, res) => {
     chats.push({ project: p._id, projectTitle: p.title, count, from: [...new Set(recent.map((m) => names(m.author)))].slice(0, 3), at: recent[0].createdAt });
   }
   chats.sort((a, b) => b.at - a.at);
-  const unread = items.filter((n) => !n.read).length + chats.reduce((s, c) => s + c.count, 0);
-  res.json({ items, chats, unread });
+
+  // Announcements from the admins in the last 30 days, for everyone or for this person's role.
+  const readAt = me.announcementsReadAt || new Date(0);
+  const news = (await Announcement.find({ createdAt: { $gte: new Date(Date.now() - 30 * 86_400_000) }, audience: { $in: ['all', me.role] } }).sort('-createdAt').limit(5).lean())
+    .map((a) => ({ id: a._id, title: a.title, body: a.body, by: a.by, at: a.createdAt, read: a.createdAt <= readAt }));
+  const unread = items.filter((n) => !n.read).length + chats.reduce((s, c) => s + c.count, 0) + news.filter((a) => !a.read).length;
+  res.json({ items, chats, news, unread });
 });
 
 router.post('/read', async (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).slice(0, 100).map((id) => new mongoose.Types.ObjectId(checkId(String(id))));
+  // Announcements count as read up to the newest one marked.
+  const news = ids.length ? await Announcement.find({ _id: { $in: ids } }).select('createdAt').sort('-createdAt').limit(1).lean() : [];
+  const upTo = ids.length ? news[0]?.createdAt : new Date();
+  if (upTo && !(req.user.announcementsReadAt >= upTo)) await User.updateOne({ _id: req.user._id }, { announcementsReadAt: upTo });
   await Notice.updateMany({ user: req.user._id, ...(ids.length ? { _id: { $in: ids } } : {}) }, { $set: { read: true } });
   res.json({ ok: true });
 });

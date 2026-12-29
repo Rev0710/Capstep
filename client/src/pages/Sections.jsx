@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, niceDate } from '../api.js';
 import { ask, Bar, Field, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
 import Adviser from './Adviser.jsx';
@@ -18,6 +18,9 @@ function useLoad(path) {
   return { data, error, load };
 }
 
+// The same pages open inside the admin console, under /admin/sections.
+const useBase = () => (useLocation().pathname.startsWith('/admin') ? '/admin/sections' : '/sections');
+
 // /sections: the instructor's classes. /sections/:sid: the teams of one class. /sections/:sid/p/:pid: one team, read-only.
 export default function Sections() {
   const { sid, pid } = useParams();
@@ -27,23 +30,26 @@ export default function Sections() {
 }
 
 function SectionList() {
-  useTitle('Class sections');
+  useTitle(useBase() === '/sections' ? 'Class sections' : 'All sections · Admin');
   const { data, error, load } = useLoad('/sections');
   const [name, setName] = useState('');
   const { run, busy, error: saveError } = useAction(async () => { await api.post('/sections', { name }); setName(''); await load(); });
+  const base = useBase();
+  const admin = base !== '/sections';
   return (
     <main className="page">
-      <div className="head"><div><p className="eyebrow">Instructor</p><h1>Class sections</h1></div></div>
+      <div className="head"><div><p className="eyebrow">{admin ? 'Admin' : 'Instructor'}</p><h1>{admin ? 'All sections' : 'Class sections'}</h1></div></div>
+      {admin ? <p className="lead-hint">Every class section from every instructor. Open one to see its teams, read-only.</p> : <>
       <p className="lead-hint">Create a section for each class. Give its code to the team leaders; they type it in their project's <b>Details</b>. You then see every team's progress here, read-only.</p>
       <form className="panel section-new" onSubmit={(e) => { e.preventDefault(); run(); }}>
         <Field label="New section name" placeholder="For example: BSIT 4A, 1st semester" maxLength="60" value={name} onChange={(e) => setName(e.target.value)} error={saveError?.fields?.name} />
         <button className="btn" disabled={!!busy || name.trim().length < 2}>{busy ? 'Creating…' : 'Create section'}</button>
         <Problem>{!saveError?.fields?.name && saveError?.message}</Problem>
-      </form>
+      </form></>}
       <Problem onRetry={load}>{error}</Problem>
-      {!data ? !error && <Loading /> : data.sections.length === 0 ? <p className="hint">No sections yet. Create your first one above.</p> : (
+      {!data ? !error && <Loading /> : data.sections.length === 0 ? <p className="hint">{admin ? 'No instructor has created a section yet.' : 'No sections yet. Create your first one above.'}</p> : (
         <ul className="section-cards">{data.sections.map((s) => (
-          <li key={s.id}><Link to={`/sections/${s.id}`} className="panel section-card">
+          <li key={s.id}><Link to={`${base}/${s.id}`} className="panel section-card">
             <b>{s.name}</b>
             <span className="hint">{s.teams} {s.teams === 1 ? 'team' : 'teams'}{s.instructorName ? ` · ${s.instructorName}` : ''}</span>
             <span className="section-code">Code <code>{s.code}</code></span>
@@ -56,23 +62,24 @@ function SectionList() {
 
 function SectionPage({ sid }) {
   const { data, error, load } = useLoad(`/sections/${sid}`);
+  const base = useBase();
   useTitle(data ? data.section.name : 'Class section');
   const [renaming, setRenaming] = useState(null);
   const [copied, setCopied] = useState(false);
   const act = useAction(async (what, arg) => {
     if (what === 'rename') { await api.patch(`/sections/${sid}`, { name: renaming }); setRenaming(null); }
     if (what === 'code') await api.post(`/sections/${sid}/code`);
-    if (what === 'remove') { await api.del(`/sections/${sid}`); return location.assign('/sections'); }
+    if (what === 'remove') { await api.del(`/sections/${sid}`); return location.assign(base); }
     if (what === 'drop') await api.del(`/sections/${sid}/projects/${arg}`);
     await load();
   });
-  if (!data) return <main className="page">{error ? <><Problem onRetry={load}>{error}</Problem><Link to="/sections">Back to sections</Link></> : <Loading />}</main>;
+  if (!data) return <main className="page">{error ? <><Problem onRetry={load}>{error}</Problem><Link to={base}>Back to sections</Link></> : <Loading />}</main>;
   const { section: s, teams } = data;
   const late = teams.filter((t) => t.late > 0).length;
   const copy = () => navigator.clipboard?.writeText(s.code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {});
   return (
     <main className="page">
-      <p className="back-row"><Link to="/sections">‹ All sections</Link></p>
+      <p className="back-row"><Link to={base}>‹ All sections</Link></p>
       <div className="head"><div>
         <p className="eyebrow">{teams.length} {teams.length === 1 ? 'team' : 'teams'}{late ? ` · ${late} with late tasks` : ''}</p>
         {renaming === null ? <h1>{s.name} <button className="link small" onClick={() => setRenaming(s.name)}>Rename</button></h1> : (
@@ -96,12 +103,12 @@ function SectionPage({ sid }) {
             <thead><tr><th scope="col">Team</th><th scope="col">Progress</th><th scope="col">Late tasks</th><th scope="col">Last activity</th><th scope="col">Pre-oral</th><th scope="col">Defense</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{teams.map((t) => (
               <tr key={t.id}>
-                <th scope="row"><Link to={`/sections/${sid}/p/${t.id}`}><b>{t.title}</b></Link><span className="hint">{t.leader}{t.people > 1 ? ` + ${t.people - 1}` : ''} · {t.typeTitle}</span></th>
+                <th scope="row"><Link to={`${base}/${sid}/p/${t.id}`}><b>{t.title}</b></Link><span className="hint">{t.leader}{t.people > 1 ? ` + ${t.people - 1}` : ''} · {t.typeTitle}</span></th>
                 <td><div className="cell-bar"><Bar percent={t.percent} label={`${t.title} progress`} /><b>{t.percent}%</b></div><span className="hint">{t.doneTasks} of {t.totalTasks} tasks</span></td>
                 <td>{t.late ? <span className="pill late">{t.late} late</span> : <span className="hint">None</span>}</td>
                 <td>{ago(t.lastActivity)}</td>
                 <td>{niceDate(t.preOralDate) || <span className="hint">Not set</span>}</td>
-                <td>{t.defense?.date ? niceDate(t.defense.date) : <span className="hint">Not set</span>}{t.defense?.proposal && <Link className="pill" to={`/sections/${sid}/p/${t.id}?tab=defense`}>Proposal waiting</Link>}{t.defense?.summary && <span className="hint">{t.defense.summary.verdictLabel}</span>}</td>
+                <td>{t.defense?.date ? niceDate(t.defense.date) : <span className="hint">Not set</span>}{t.defense?.proposal && <Link className="pill" to={`${base}/${sid}/p/${t.id}?tab=defense`}>Proposal waiting</Link>}{t.defense?.summary && <span className="hint">{t.defense.summary.verdictLabel}</span>}</td>
                 <td><button className="link" disabled={!!act.busy} onClick={() => ask(`Remove ${t.title} from ${s.name}? The project itself stays; the leader can join again with the code.`, { yes: 'Remove team' }).then((ok) => ok && act.run('drop', t.id))}>Remove</button></td>
               </tr>
             ))}</tbody>
@@ -114,5 +121,6 @@ function SectionPage({ sid }) {
 }
 
 function TeamView({ sid, pid }) {
-  return <Adviser key={pid} staff={{ base: `/sections/${sid}/projects/${pid}`, back: `/sections/${sid}` }} />;
+  const base = useBase();
+  return <Adviser key={pid} staff={{ base: `/sections/${sid}/projects/${pid}`, back: `${base}/${sid}` }} />;
 }

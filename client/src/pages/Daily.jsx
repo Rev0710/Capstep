@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { useLocation, useOutletContext } from 'react-router-dom';
 import Avatar from '../components/Avatar.jsx';
 import { api, niceDate, today } from '../api.js';
 import { ask, Field, Guide, Loading, Problem, useAction } from '../components/ui.jsx';
@@ -16,6 +16,17 @@ export default function Daily() {
   const [loadError, setLoadError] = useState('');
   const load = useCallback(() => { setLoadError(''); return api.get(url).then((r) => setLogs(r.logs)).catch((e) => setLoadError(e.message)); }, [url]);
   useEffect(() => { load(); }, [load]);
+  // Opened from search: scroll to that entry and light it up for a moment.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (!logs || !hash.startsWith('#log-')) return;
+    const el = document.getElementById(hash.slice(1));
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    el.classList.add('found');
+    const t = setTimeout(() => el.classList.remove('found'), 2400);
+    return () => clearTimeout(t);
+  }, [logs, hash]);
   const set = (k) => (e) => { setSaved(''); setF({ ...f, [k]: e.target.value }); };
   const { run, busy, error } = useAction(async (what, id) => {
     if (what === 'remove') await api.del(`${url}/${id}`);
@@ -52,7 +63,7 @@ export default function Daily() {
           <Problem onRetry={load}>{loadError}</Problem>
           {!logs && !loadError && <Loading />}
           {logs?.length === 0 && <p>Your entries will appear here. Start with one sentence about today.</p>}
-          <ul className="logs">{logs?.map((l) => <li key={l._id} className={l._id === editing ? 'editing' : ''}><Avatar name={l.by} src={l.avatar} /><div className="log-card"><h3><span>{niceDate(l.date)}</span>{l.hours > 0 && <span className="pill">{l.hours} {l.hours === 1 ? 'hour' : 'hours'}</span>}</h3>{project.people.length > 1 && <p className="who">{l.mine ? 'You' : l.by}</p>}{l.task && <p className="chip">{project.tasks.find((t) => t._id === l.task)?.title}</p>}<p>{l.done}</p>{l.problem && <p className="log-problem"><b>Problem:</b> {l.problem}</p>}{l.next && <p className="log-next"><b>Next:</b> {l.next}</p>}{l.mine && <div className="row"><button className="link" onClick={() => edit(l)}>Edit</button><button className="link" disabled={!!busy} onClick={() => ask('Delete this entry? You cannot undo this.', { yes: 'Delete entry', danger: true }).then((ok) => ok && run('remove', l._id))}>Delete</button></div>}</div></li>)}</ul>
+          <ul className="logs">{logs?.map((l) => <li key={l._id} id={`log-${l._id}`} className={l._id === editing ? 'editing' : ''}><Avatar name={l.by} src={l.avatar} /><div className="log-card"><h3><span>{niceDate(l.date)}</span>{l.hours > 0 && <span className="pill">{l.hours} {l.hours === 1 ? 'hour' : 'hours'}</span>}</h3>{project.people.length > 1 && <p className="who">{l.mine ? 'You' : l.by}</p>}{l.task && <p className="chip">{project.tasks.find((t) => t._id === l.task)?.title}</p>}<p>{l.done}</p>{l.problem && <p className="log-problem"><b>Problem:</b> {l.problem}</p>}{l.next && <p className="log-next"><b>Next:</b> {l.next}</p>}{l.mine && <div className="row"><button className="link" onClick={() => edit(l)}>Edit</button><button className="link" disabled={!!busy} onClick={() => ask('Delete this entry? You cannot undo this.', { yes: 'Delete entry', danger: true }).then((ok) => ok && run('remove', l._id))}>Delete</button></div>}</div></li>)}</ul>
         </section>
       </div>
     </main>

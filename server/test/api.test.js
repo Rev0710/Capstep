@@ -965,7 +965,7 @@ test('notifications: assigned tasks, due soon and late, comments on my tasks, an
   const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
   const [t1, t2, t3] = p.tasks;
 
-  assert.deepEqual((await mem('GET', '/notifications')).body, { items: [], chats: [], unread: 0 });
+  assert.deepEqual((await mem('GET', '/notifications')).body, { items: [], chats: [], news: [], unread: 0 });
   // Leader gives Max three tasks: one due in 10 days, one tomorrow, one already late.
   await lead('PATCH', `/projects/${p._id}/tasks/${t1._id}/assign`, { assignee: memId, dueDate: day(10) });
   await lead('PATCH', `/projects/${p._id}/tasks/${t2._id}/assign`, { assignee: memId, dueDate: day(1) });
@@ -1280,4 +1280,108 @@ test('push: devices turn on and off, tasks, chat and reminders are sent, quiet h
   await mem('POST', '/push/unsubscribe', { endpoint: device('pio').endpoint });
   assert.equal((await mem('GET', '/push')).body.devices, 0);
   assert.equal((await mem('POST', '/push/test')).status, 400);
+});
+
+test('admin console: metrics, all projects with filters, a private summary, spreadsheets and announcements', async () => {
+  const [admin] = await signupAdmin('console.admin@gmail.com', { name: 'Ada Admin' });
+  const [stu, stuInfo] = await signup('console.stu@gmail.com', { name: '=cmd Student' });
+  const [teacher] = await signup('console.teach@gmail.com', { name: 'Tess Teacher' });
+  await User.updateOne({ email: 'console.teach@gmail.com' }, { role: 'instructor' });
+  const p = (await newProject(stu, { title: 'Console clinic' })).body.project;
+  const task = p.tasks[0];
+  assert.equal((await stu('PATCH', `/projects/${p._id}/tasks/${task._id}/assign`, { assignee: stuInfo.body.user.id, dueDate: '2020-01-01' })).status, 200);
+
+  // Students and instructors cannot open any of it.
+  for (const path of ['/admin/metrics', '/admin/projects', '/admin/announcements', '/admin/export/users.csv']) {
+    assert.equal((await stu('GET', path)).status, 403);
+    assert.equal((await teacher('GET', path)).status, 403);
+  }
+
+  const m = (await admin('GET', '/admin/metrics')).body;
+  assert.ok(m.people.students >= 1 && m.people.instructors >= 1 && m.people.admins >= 1);
+  assert.ok(m.people.active7 >= 2, 'people who used the app this week count as active');
+  assert.equal(m.growth.users.length, 12);
+  assert.ok(m.growth.users.at(-1).count >= 3);
+  assert.equal(m.bands.reduce((s, b) => s + b.count, 0), m.projects.total);
+  assert.ok(m.behind.some((b) => String(b.id) === String(p._id) && b.late === 1));
+  assert.equal(m.system.ai.length, 14);
+  assert.deepEqual(Object.keys((await admin('GET', '/admin/badges')).body), ['reports', 'passwords']);
+
+  const list = (await admin('GET', '/admin/projects?q=console')).body;
+  assert.equal(list.total, 1);
+  assert.equal(list.rows[0].leader, '=cmd Student');
+  assert.equal((await admin('GET', '/admin/projects?q=console&late=1')).body.total, 1);
+  assert.equal((await admin('GET', '/admin/projects?q=console&progress=done')).body.total, 0);
+  assert.equal((await admin('GET', '/admin/projects?q=console&progress=low')).body.total, 1);
+  assert.equal((await admin('GET', '/admin/projects?q=(')).status, 200, 'search text is never run as a pattern');
+
+  const summary = (await admin('GET', `/admin/projects/${p._id}`)).body.project;
+  assert.equal(summary.leader.name, '=cmd Student');
+  assert.equal(summary.tasks.late, 1);
+  assert.ok(summary.phases.length > 0);
+  assert.ok(!JSON.stringify(summary).includes(task.title), 'task titles stay private to the team');
+  assert.equal((await admin('GET', '/admin/projects/000000000000000000000000')).status, 404);
+
+  const users = await admin('GET', '/admin/export/users.csv');
+  assert.match(users.headers.get('content-type'), /text\/csv/);
+  assert.match(users.headers.get('content-disposition'), /capstep-users-\d{4}-\d{2}-\d{2}\.csv/);
+  const usersText = users.body.toString('utf8');
+  assert.ok(usersText.includes("'=cmd Student"), 'a cell that looks like a formula is made plain text');
+  assert.ok(!usersText.includes('passwordHash') && !usersText.includes('thesis2026a'));
+  const projectsCsv = (await admin('GET', '/admin/export/projects.csv?q=console')).body.toString('utf8');
+  assert.ok(projectsCsv.includes('Console clinic'));
+
+  // Announcements: shown in the bell for the right people, read once, removed by an admin.
+  assert.equal((await admin('POST', '/admin/announcements', { title: 'x', audience: 'all' })).status, 400);
+  await stu('POST', '/push/subscribe', { endpoint: 'https://push.example.com/console-stu', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }, device: 'Chrome on Windows' });
+  pushLib.sent.length = 0;
+  const forStudents = (await admin('POST', '/admin/announcements', { title: 'Pre-oral week starts Monday', body: 'Bring two printed copies.', audience: 'user', push: true })).body.announcement;
+  assert.equal(forStudents.pushed, 1);
+  assert.ok(pushLib.sent.some((s) => s.user === stuInfo.body.user.id && s.title === 'Pre-oral week starts Monday'));
+  await admin('POST', '/admin/announcements', { title: 'Grading sheets are due Friday', audience: 'instructor' });
+  const bell = (await stu('GET', '/notifications')).body;
+  assert.deepEqual(bell.news.map((a) => a.title), ['Pre-oral week starts Monday']);
+  assert.equal(bell.news[0].read, false);
+  assert.equal((await teacher('GET', '/notifications')).body.news[0].title, 'Grading sheets are due Friday');
+  const before = bell.unread;
+  await stu('POST', '/notifications/read', { ids: [forStudents.id] });
+  const after = (await stu('GET', '/notifications')).body;
+  assert.equal(after.news[0].read, true);
+  assert.equal(after.unread, before - 1);
+  assert.equal((await admin('DELETE', `/admin/announcements/${forStudents.id}`)).status, 200);
+  assert.equal((await stu('GET', '/notifications')).body.news.length, 0);
+  const log = (await admin('GET', '/admin/activity')).body.entries.map((e) => e.action);
+  for (const a of ['Posted an announcement', 'Removed an announcement', 'Downloaded the user list', 'Downloaded the project list']) assert.ok(log.includes(a), a);
+});
+
+test('search: tasks, chat and logs from my projects only; admins also find users and projects', async () => {
+  const { snippet } = await import('../src/routes/search.js');
+  const [lead] = await signup('find.lead@gmail.com', { name: 'Fe Lead' });
+  const [other] = await signup('find.other@gmail.com', { name: 'Oro Other' });
+  const p = (await newProject(lead, { title: 'Ferry ticket finder' })).body.project;
+  const secret = (await newProject(other, { title: 'Ferry secret project' })).body.project;
+  await lead('POST', `/projects/${p._id}/chat`, { text: 'The ferry schedule API is down again' });
+  await other('POST', `/projects/${secret._id}/chat`, { text: 'Private ferry notes' });
+  await lead('POST', `/projects/${p._id}/logs`, { date: '2026-06-10', done: 'Drew the ferry booking screens', hours: 2 });
+  const task = p.tasks[0].title.split(' ')[0];
+
+  assert.deepEqual((await lead('GET', '/search?q=f')).body.tasks, [], 'one letter finds nothing');
+  const r = (await lead('GET', '/search?q=ferry')).body;
+  assert.deepEqual(r.projects.map((x) => x.title), ['Ferry ticket finder']);
+  assert.equal(r.messages.length, 1);
+  assert.match(r.messages[0].text, /ferry schedule/);
+  assert.equal(r.logs.length, 1);
+  assert.equal(r.logs[0].by, 'Fe Lead');
+  assert.deepEqual(r.users, [], 'students never get user results');
+  assert.ok((await lead('GET', `/search?q=${encodeURIComponent(task)}`)).body.tasks.length > 0);
+  assert.equal((await lead('GET', '/search?q=' + encodeURIComponent('(.*'))).status, 200, 'search text is never run as a pattern');
+  assert.equal((await client()('GET', '/search?q=ferry')).status, 401);
+
+  const [admin] = await signupAdmin('find.admin@gmail.com');
+  const a = (await admin('GET', '/search?q=find.')).body;
+  assert.ok(a.users.some((u) => u.email === 'find.other@gmail.com'));
+  assert.ok((await admin('GET', '/search?q=ferry')).body.all.length >= 2);
+  assert.equal((await admin('GET', '/search?q=ferry')).body.messages.length, 0, 'admins do not read team chats');
+
+  assert.equal(snippet('a'.repeat(200) + ' ferry ' + 'b'.repeat(200), 'ferry').includes('ferry'), true);
 });

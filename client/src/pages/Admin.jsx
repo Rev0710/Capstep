@@ -1,25 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { NavLink, useParams } from 'react-router-dom';
 import Avatar from '../components/Avatar.jsx';
-import { api, niceDate } from '../api.js';
+import { api } from '../api.js';
 
 const niceDateTime = (d) => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 import { useSession } from '../session.jsx';
-import { ask, Bar, Field, Guide, Loading, Problem, useAction, useTitle } from '../components/ui.jsx';
+import { AdminPage } from '../components/AdminShell.jsx';
+import { ask, Field, Guide, Loading, Problem, useAction } from '../components/ui.jsx';
 
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-
-export default function Admin() {
-  useTitle('Admin');
-  const { tab = 'overview' } = useParams();
-  const Page = { overview: Overview, users: Users, reports: Reports, roadmaps: Roadmaps, activity: Activity }[tab] || Overview;
-  return (
-    <main className="page"><div className="head"><div><p className="eyebrow">Admin console</p><h1>Admin</h1></div></div>
-      <nav className="subtabs" aria-label="Admin"><NavLink to="/admin" end>Overview</NavLink><NavLink to="/admin/users">Users</NavLink><NavLink to="/admin/reports">Reports</NavLink><NavLink to="/admin/roadmaps">Roadmaps</NavLink><NavLink to="/admin/activity">Activity</NavLink></nav>
-      <Page />
-    </main>
-  );
-}
 
 function useLoad(path) {
   const [data, setData] = useState(null);
@@ -29,22 +17,11 @@ function useLoad(path) {
   return { data, error, load };
 }
 
-function Overview() {
-  const { data, error, load } = useLoad('/admin/overview');
-  if (!data) return error ? <Problem onRetry={load}>{error}</Problem> : <Loading />;
-  return <>
-    <ul className="kpis" aria-label="Capstep numbers">{[['Students', data.users], ['Projects', data.projects], ['Average progress', data.average, '%'], ['Daily logs', data.logs], ['Reports waiting', data.openReports], ['AI requests today', data.aiToday]].map(([k, v, unit]) => <li key={k}><span>{k}</span><b>{v}{unit && <small>{unit}</small>}</b></li>)}</ul>
-    <section className="panel">
-    <div className="panel-head"><h2>Projects</h2><span className="hint">{data.rows.length} in total</span></div>
-    {data.rows.length === 0 ? <p>Projects will appear here when students create them.</p> : <div className="scroll"><table className="admin-table"><thead><tr><th scope="col">Project</th><th scope="col">Student</th><th scope="col">Type</th><th scope="col">Pre-oral</th><th scope="col">Progress</th></tr></thead><tbody>{data.rows.map((r) => <tr key={r.id}><th scope="row">{r.title}</th><td>{r.owner}</td><td>{r.type}</td><td>{niceDate(r.preOralDate) || <span className="hint">Not set</span>}</td><td><div className="cell-bar"><Bar percent={r.percent} label={`${r.title} progress`} /><b>{r.percent}%</b></div></td></tr>)}</tbody></table></div>}
-    </section>
-  </>;
-}
-
 function Users() {
   const { user: me } = useSession();
-  const [q, setQ] = useState('');
-  const [query, setQuery] = useState('');
+  const start = new URLSearchParams(location.search).get('q') || ''; // opened from search
+  const [q, setQ] = useState(start);
+  const [query, setQuery] = useState(start);
   const { data, error, load } = useLoad(`/admin/users?q=${encodeURIComponent(query)}`);
   const [code, setCode] = useState(null);
   const act = useAction(async (what, u) => {
@@ -183,3 +160,9 @@ function Editor({ template, onSaved }) {
     </form>
   );
 }
+
+// The console pages. Each one is a route in the admin side, under /admin.
+export const AdminUsers = () => <AdminPage title="Users" lead="Change roles, turn accounts off, and give one-time password reset codes." actions={<a className="btn line" href="/api/admin/export/users.csv" download>Download users</a>}><Users /></AdminPage>;
+export const AdminReports = () => <AdminPage title="Technical reports" lead="Problems students sent from Help. Reply, then mark them solved."><Reports /></AdminPage>;
+export const AdminRoadmaps = () => <AdminPage title="Roadmaps" lead="The phases, tasks and tools new projects start with."><Roadmaps /></AdminPage>;
+export const AdminActivity = () => <AdminPage title="Activity log" lead="Every change made by an admin."><Activity /></AdminPage>;

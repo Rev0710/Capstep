@@ -25,7 +25,15 @@ const Team = lazy(() => import('./pages/Team.jsx'));
 const Join = lazy(() => import('./pages/Join.jsx'));
 const Details = lazy(() => import('./pages/Details.jsx'));
 const Account = lazy(() => import('./pages/Account.jsx'));
-const Admin = lazy(() => import('./pages/Admin.jsx'));
+const AdminShell = lazy(() => import('./components/AdminShell.jsx'));
+const AdminHome = lazy(() => import('./pages/AdminHome.jsx'));
+const AdminProjects = lazy(() => import('./pages/AdminProjects.jsx').then((m) => ({ default: m.AdminProjects })));
+const AdminProject = lazy(() => import('./pages/AdminProjects.jsx').then((m) => ({ default: m.AdminProject })));
+const AdminNews = lazy(() => import('./pages/AdminNews.jsx'));
+const AdminUsers = lazy(() => import('./pages/Admin.jsx').then((m) => ({ default: m.AdminUsers })));
+const AdminReports = lazy(() => import('./pages/Admin.jsx').then((m) => ({ default: m.AdminReports })));
+const AdminRoadmaps = lazy(() => import('./pages/Admin.jsx').then((m) => ({ default: m.AdminRoadmaps })));
+const AdminActivity = lazy(() => import('./pages/Admin.jsx').then((m) => ({ default: m.AdminActivity })));
 const Forgot = lazy(() => import('./pages/Forgot.jsx'));
 const Help = lazy(() => import('./pages/Help.jsx'));
 const Adviser = lazy(() => import('./pages/Adviser.jsx'));
@@ -86,7 +94,23 @@ export default function App() {
             <Route path="/account" element={<Account />} />
             <Route path="/help" element={<Help />} />
             <Route element={<Private staff />}><Route path="/sections/:sid?" element={<Sections />} /><Route path="/sections/:sid/p/:pid" element={<Sections />} /></Route>
-            <Route element={<Private admin />}><Route path="/admin/:tab?" element={<Admin />} /></Route>
+          </Route>
+          {/* The admin console has its own layout and menu. */}
+          <Route element={<Private admin />}>
+            <Route path="/admin" element={<AdminShell />}>
+              <Route index element={<AdminHome />} />
+              <Route path="projects" element={<AdminProjects />} />
+              <Route path="projects/:pid" element={<AdminProject />} />
+              <Route path="sections/:sid?" element={<Sections />} />
+              <Route path="sections/:sid/p/:pid" element={<Sections />} />
+              <Route path="users" element={<AdminUsers />} />
+              <Route path="reports" element={<AdminReports />} />
+              <Route path="announcements" element={<AdminNews />} />
+              <Route path="roadmaps" element={<AdminRoadmaps />} />
+              <Route path="activity" element={<AdminActivity />} />
+              <Route path="account" element={<Account />} />
+              <Route path="*" element={<Navigate to="/admin" replace />} />
+            </Route>
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

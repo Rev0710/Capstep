@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { useUnread } from '../chatUnread.js';
 
 const icon = (d) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-const sections = [
+export const projectPages = [
   ['', 'Dashboard', 'M4 13h6V4H4zM14 20h6V11h-6zM4 20h6v-3H4zM14 7h6V4h-6z'],
   ['roadmap', 'Roadmap', 'M4 20h4v-5h5v-5h5V4h2'],
   ['timeline', 'Timeline', 'M4 6h9M8 12h10M6 18h7M4 3v18'],
@@ -19,7 +19,7 @@ export default function ProjectNav({ id, className = 'side-nav' }) {
   const unread = useUnread(id);
   return (
     <ul className={className}>
-      {sections.map(([to, title, d]) => <li key={title}><NavLink to={`/app/p/${id}${to ? `/${to}` : ''}`} end={!to} aria-label={to === 'chat' && unread ? `Chat, ${unread} unread` : undefined}>{icon(d)}<span>{title}</span>{to === 'chat' && unread > 0 && <span className="dot-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</NavLink></li>)}
+      {projectPages.map(([to, title, d]) => <li key={title}><NavLink to={`/app/p/${id}${to ? `/${to}` : ''}`} end={!to} aria-label={to === 'chat' && unread ? `Chat, ${unread} unread` : undefined}>{icon(d)}<span>{title}</span>{to === 'chat' && unread > 0 && <span className="dot-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</NavLink></li>)}
     </ul>
   );
 }

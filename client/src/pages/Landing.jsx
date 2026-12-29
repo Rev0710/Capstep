@@ -12,7 +12,7 @@ const steps = [
 export default function Landing() {
   useTitle('');
   const { user, install } = useSession();
-  const start = user ? '/app' : '/signup';
+  const start = user ? (user.role === 'admin' ? '/admin' : '/app') : '/signup';
   return (
     <div className="landing">
       <header className="top">

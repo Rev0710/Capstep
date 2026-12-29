@@ -37,3 +37,8 @@
 .bell-push .row{gap:12px;align-items:center}
 .bell-push .btn{min-height:34px;padding:0 14px;font-size:.84rem}
 p.bell-push{display:block;background:var(--surface-2)}
+
+/* Announcements from the admins */
+.bell-icon.news{background:var(--bg-info);color:var(--brand)}
+.bell-news-body{display:block;margin-top:4px;white-space:pre-line;color:var(--soft);font-size:.9em}
+@media(max-width:720px){.top-actions{margin-left:auto}.top-actions .bell{margin-left:0}}

@@ -29,6 +29,8 @@ export async function requireUser(req, res, next) {
   }
   req.user = user;
   req.mfa = data.mfa === true;
+  // Seen recently, for the admin dashboard. Saved at most every 10 minutes and never waited for.
+  if (!user.lastSeenAt || Date.now() - user.lastSeenAt > 600_000) User.updateOne({ _id: user._id }, { lastSeenAt: new Date() }).catch(() => {});
   next();
 }
 

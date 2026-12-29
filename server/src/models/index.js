@@ -33,6 +33,10 @@ const userSchema = new Schema(
     resetCodeHash: { type: String, select: false },
     resetCodeExpires: Date,
     resetTries: { type: Number, default: 0 },
+    // Last time the app talked to the server, at most every 10 minutes. For the admin's active-user numbers.
+    lastSeenAt: Date,
+    // Announcements older than this count as read in the bell.
+    announcementsReadAt: Date,
   },
   { timestamps: true },
 );
@@ -275,6 +279,20 @@ const pushSubSchema = new Schema({
   createdAt: { type: Date, default: Date.now },
 });
 export const PushSub = model('PushSub', pushSubSchema);
+
+// A notice from an admin to everyone, or only to students or instructors. It shows in the bell for 30 days.
+const announcementSchema = new Schema(
+  {
+    title: { type: String, required: true },
+    body: { type: String, default: '' },
+    audience: { type: String, enum: ['all', 'user', 'instructor'], default: 'all' },
+    by: { type: String, default: '' },
+    pushed: { type: Number, default: 0 },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+announcementSchema.index({ createdAt: -1 });
+export const Announcement = model('Announcement', announcementSchema);
 export const Comment = model('Comment', commentSchema);
 export const Template = model('Template', templateSchema);
 export const Project = model('Project', projectSchema);

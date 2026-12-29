@@ -12,6 +12,7 @@ import auth from './routes/auth.js';
 import projects from './routes/projects.js';
 import templates from './routes/templates.js';
 import admin from './routes/admin.js';
+import search from './routes/search.js';
 import reports from './routes/reports.js';
 import adviser from './routes/adviser.js';
 import sections from './routes/sections.js';
@@ -55,6 +56,7 @@ export function createApp() {
   app.use('/api/adviser/:token', adviser); // no login: the secret link is the key
   app.use('/api/sections', requireUser, sections);
   app.use('/api/admin', requireUser, requireAdmin, admin);
+  app.use('/api/search', requireUser, requireVerified, search);
 
   app.use((req, res) => res.status(404).json({ error: 'We could not find that.' }));
   app.use((err, req, res, next) => {

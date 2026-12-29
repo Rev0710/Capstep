@@ -113,7 +113,7 @@ export function Signup() {
 export function Login() {
   const { user, setUser, offline } = useSession();
   const { state } = useLocation();
-  const [from] = useState(state?.from || '/app'); // the page they wanted before we asked them to log in
+  const [from] = useState(state?.from || ''); // the page they wanted before we asked them to log in
   const [f, setF] = useState({ email: '', password: '' });
   const [step, setStep] = useState(null); // admins: the two-step login screen
   const { run, busy, error } = useAction(async () => {
@@ -121,7 +121,8 @@ export function Login() {
     if (r.twoFactor) { setStep(r); setF({ ...f, password: '' }); } else setUser(r.user);
   });
   if (user === undefined) return <Loading />;
-  if (user) return <Navigate to={from} replace />;
+  // Admins start in their console; everyone else in their projects.
+  if (user) return <Navigate to={from || (user.role === 'admin' ? '/admin' : '/app')} replace />;
   if (step) return (
     <Frame title={step.twoFactor === 'setup' ? 'Set up two-step login' : 'Two-step login'} side="Admin accounts can see every student, so they need a code from your phone too.">
       <Suspense fallback={<Loading />}><TwoFactor step={step} onDone={setUser} onCancel={() => setStep(null)} /></Suspense>
@@ -148,7 +149,7 @@ export function Privacy() {
       <div className="prose">
         <h2>What we save</h2><p>Your name, email, project details, task proof, screenshots and daily log. Your password is saved only as a hash, so nobody can read it.</p>
         <h2>Why we save it</h2><p>To show your roadmap, compute your progress and make the report you export.</p>
-        <h2>Who can see it</h2><p>You can see everything in your projects. Teammates who join a project can see your name and everything in that project. Admins can see your name, email, project title and percentage. They cannot open your daily log or proof inside Capstep.</p>
+        <h2>Who can see it</h2><p>You can see everything in your projects. Teammates who join a project can see your name and everything in that project. Admins can see your name, email, project title, teammates, progress numbers and key dates, such as your pre-oral and defense. They cannot open your task notes, daily log or proof inside the admin console.</p>
         <h2>The AI guide</h2><p>When you ask the AI guide, the project title and description, the task, your question, note, links and screenshots for that task are sent to the AI service. Do not include private data about other people.</p>
         <h2>Your choices</h2><p>You can edit your records at any time. On the Account page you can delete your account, along with the projects that only you use. Work you added to a team project stays with the team, without your name.</p>
       </div>

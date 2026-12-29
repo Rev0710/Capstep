@@ -5,6 +5,7 @@ import { Log, Image, User } from '../models/index.js';
 import { avatarUrl } from './auth.js';
 import { getProgress } from './progress.js';
 import { methods } from '../data/templates.js';
+import { toolsFor } from '../data/tools.js';
 
 const asset = (name) => fileURLToPath(new URL(`../../assets/${name}`, import.meta.url));
 const NAVY = '#0e1f33';
@@ -62,7 +63,7 @@ export async function buildReport(project, { from, to, today }) {
       return { name: names(id), role: roleOf(id), assigned: assigned.length, late: assigned.filter(late).length, tasks: project.tasks.filter((t) => t.status === 'done' && String(t.completedBy) === id).length, entries: own.length, hours: Math.round(own.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10 };
     }),
     totals: { hours: Math.round(logs.reduce((s, l) => s + (l.hours || 0), 0) * 10) / 10, days: new Set(logs.map((l) => l.date)).size },
-    tools: project.tools.map((t) => ({ part: t.part, name: t.name, why: t.why })),
+    tools: toolsFor(project.type, project.installable).map((t) => ({ part: t.part, name: t.name, why: t.why })),
   };
 }
 

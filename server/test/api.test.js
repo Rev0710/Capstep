@@ -106,8 +106,8 @@ test('the install answer changes the tools and the tasks', async () => {
   const [c] = await signup('install@gmail.com');
   const yes = (await newProject(c)).body.project;
   const no = (await newProject(c, { installable: false })).body.project;
-  assert.ok(yes.tools.some((t) => t.name === 'Service worker'));
-  assert.ok(!no.tools.some((t) => t.name === 'Service worker'));
+  assert.ok(yes.tools.some((t) => t.name === 'Progressive Web App'));
+  assert.ok(!no.tools.some((t) => t.name === 'Progressive Web App'));
   assert.ok(yes.tasks.some((t) => t.key === 'install') && !no.tasks.some((t) => t.key === 'install'));
   const site = (await newProject(c, { type: 'website', installable: true })).body.project;
   assert.equal(site.installable, false);
@@ -497,7 +497,7 @@ test('web, mobile and desktop roadmaps include what capstone panels ask for', as
     for (const name of ['Figma', 'draw.io']) assert.ok(tools.includes(name), `${type} ${name}`);
   }
   const desktop = (await newProject(c, { type: 'desktop' })).body.project.tools.map((t) => t.name);
-  assert.ok(desktop.includes('Inno Setup') && desktop.includes('WinForms or WPF (.NET)') && !desktop.includes('.NET'));
+  assert.ok(desktop.includes('Inno Setup') && desktop.includes('.NET (WinForms or WPF)') && desktop.includes('C#'));
   // The other types did not change.
   const site = (await newProject(c, { type: 'website' })).body.project;
   assert.ok(!site.tasks.some((t) => t.key === 'evaluation'));
@@ -1038,4 +1038,18 @@ test('team tasks: the leader adds, edits and deletes tasks in a phase; they coun
   assert.equal(proj.tasks.some((t) => t._id === task._id), false);
   assert.equal(proj.progress.phases[0].total, before);
   assert.equal(await Comment.countDocuments({ task: task._id }), 0);
+});
+
+test('tools: every project, old or new, sees the latest list for its type, each with a logo', async () => {
+  const [c] = await signup('tools.logo@gmail.com');
+  const p = (await newProject(c, { type: 'website' })).body.project;
+  // An old project saved the tool list of its time.
+  await Project.updateOne({ _id: p._id }, { $set: { tools: [{ part: 'Learn first', name: 'HTML, CSS and JavaScript', why: 'old', learnUrl: 'https://x.test' }] } });
+  const tools = (await c('GET', `/projects/${p._id}`)).body.project.tools;
+  assert.deepEqual(tools.filter((t) => t.part === 'Learn first').map((t) => t.name), ['HTML', 'CSS', 'JavaScript']);
+  assert.ok(tools.every((t) => t.icon && t.learnUrl.startsWith('https://')));
+  for (const type of ['webapp', 'mobile', 'desktop', 'prototype', 'other']) {
+    const names = (await newProject(c, { type, installable: false })).body.project.tools.map((t) => t.name);
+    assert.ok(names.length >= 7, type);
+  }
 });

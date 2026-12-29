@@ -15,6 +15,7 @@ import { HttpError, parse, checkId } from '../lib/http.js';
 import { getProgress } from '../lib/progress.js';
 import { reviewTask, askGuide, aiReady } from '../lib/ai.js';
 import { methods } from '../data/templates.js';
+import { toolsFor } from '../data/tools.js';
 import { buildReport, reportPdf, logCsv, fileName, namesOf } from '../lib/report.js';
 
 const router = Router();
@@ -66,6 +67,7 @@ async function view(p, user) {
     tasks: project.tasks.map((t) => ({ ...t, completedByName: t.completedBy ? names(t.completedBy) : '', assigneeName: t.assignee ? names(t.assignee) : '' })),
     // teamRole is the leader's choice, or else the person's own expertise. chosenRole is only the leader's choice.
     people: [{ id: owner, name: names(owner), avatar: names.avatar(owner), role: 'owner', chosenRole: project.ownerRole, expertise: names.expertise(owner), teamRole: project.ownerRole || names.expertise(owner) }, ...members.map((m) => ({ id: m.user, name: names(m.user), avatar: names.avatar(m.user), role: 'member', chosenRole: m.role, expertise: names.expertise(m.user), teamRole: m.role || names.expertise(m.user), joinedAt: m.joinedAt }))],
+    tools: toolsFor(project.type, project.installable),
     me: { id: user._id, role },
     ...(role === 'owner' ? { joinCode, adviserToken } : {}),
     adviserOn: !!adviserToken,
